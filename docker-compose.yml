@@ -64,6 +64,11 @@ services:
       SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-123456}
       SEED_ADMIN_NAME: ${SEED_ADMIN_NAME:-Administrador}
 
+      # Órgãos públicos: regras extras de e-mail e seed opcional de contas de demonstração.
+      ORGAO_EMAIL_REGRAS_JSON: ${ORGAO_EMAIL_REGRAS_JSON:-}
+      SEED_ORGAO_USERS: ${SEED_ORGAO_USERS:-false}
+      SEED_ORGAO_PASSWORD: ${SEED_ORGAO_PASSWORD:-}
+
       UPLOAD_DIR: /app/uploads
       CORS_ORIGIN: ${CORS_ORIGIN:-*}
 

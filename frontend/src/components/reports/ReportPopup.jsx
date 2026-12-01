@@ -45,7 +45,7 @@ export default function ReportPopup({ report, onStatusChange }) {
         {report.autor&&<Row icon={<User size={11}/>} text={report.autor.nome}/>}
         <Row icon={<Clock size={11}/>} text={new Date(report.criado_em).toLocaleDateString('pt-BR')}/>
       </div>
-      {user?.role==='admin'&&(
+      {(user?.role === 'admin' || (user?.role === 'orgao' && user?.categorias_permitidas?.includes(report.categoria))) && (
         <div style={{ marginTop:12, paddingTop:10, borderTop:'1px solid var(--border)' }}>
           <p style={{ fontSize:10, fontWeight:700, color:'var(--text3)', marginBottom:7, letterSpacing:.4 }}>ATUALIZAR STATUS</p>
           <div style={{ display:'flex', flexWrap:'wrap', gap:4 }}>

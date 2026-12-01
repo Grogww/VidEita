@@ -6,6 +6,11 @@ const { filtrarPorProximidade } = require('../services/mapService');
 const { censurarImagem } = require('../services/imageCensor');
 const { areasDoLog } = require('../services/ai/AnalysisResultMapper');
 const { PRIORIDADES, ORGAOS } = require('../services/ai/analysisPrompt');
+const {
+  construirFiltroOcorrencias,
+  podeVisualizarOcorrencia,
+  podeAtualizarStatusOcorrencia,
+} = require('../services/orgaoPermissionService');
 const { imageAnalysisService } = require('./AnalysisController');
 const { createError } = require('../middlewares/errorMiddleware');
 
@@ -75,15 +80,26 @@ const createReport = async (req, res, next) => {
 const getAllReports = async (req, res, next) => {
   try {
     const { status, categoria, page = 1, limit = 20 } = req.query;
-    const where = {};
-    if (status) where.status = status;
-    if (categoria) where.categoria = categoria;
-
-    if (req.user.role !== 'admin') where.user_id = req.user.id;
-
     const safePage = Math.max(1, parseInt(page, 10) || 1);
     const safeLimit = Math.max(1, parseInt(limit, 10) || 20);
     const offset = (safePage - 1) * safeLimit;
+
+    const { vazio, where } = construirFiltroOcorrencias(req.user, { status, categoria });
+
+    if (vazio) {
+      return res.status(200).json({
+        status: 'sucesso',
+        data: {
+          reports: [],
+          paginacao: {
+            total: 0,
+            pagina: safePage,
+            limite: safeLimit,
+            paginas: 0,
+          },
+        },
+      });
+    }
 
     const { count, rows } = await Report.findAndCountAll({
       where,
@@ -111,14 +127,27 @@ const getAllReports = async (req, res, next) => {
 // GET /reports/nearby
 const getReportsByLocation = async (req, res, next) => {
   try {
-    const { lat, lng, raio = 5 } = req.query;
+    const { lat, lng, raio = 5, status, categoria } = req.query;
     if (!lat || !lng) throw createError('Parâmetros lat e lng são obrigatórios', 400);
 
     const latitude = parseFloat(lat);
     const longitude = parseFloat(lng);
     const raioKm = parseFloat(raio);
 
-    const where = req.user.role === 'admin' ? {} : { user_id: req.user.id };
+    const { vazio, where } = construirFiltroOcorrencias(req.user, { status, categoria });
+
+    if (vazio) {
+      return res.status(200).json({
+        status: 'sucesso',
+        data: {
+          reports: [],
+          total: 0,
+          raio_km: raioKm,
+          centro: { latitude, longitude },
+        },
+      });
+    }
+
     const reports = await Report.findAll({ where, include: true });
     const filtrados = filtrarPorProximidade(reports.map(toPlain), latitude, longitude, raioKm);
 
@@ -130,6 +159,50 @@ const getReportsByLocation = async (req, res, next) => {
         raio_km: raioKm,
         centro: { latitude, longitude },
       },
+    });
+  } catch (err) { next(err); }
+};
+
+// GET /reports/stats
+const getReportStats = async (req, res, next) => {
+  try {
+    const { status, categoria } = req.query;
+    const { vazio, where } = construirFiltroOcorrencias(req.user, { status, categoria });
+
+    if (vazio) {
+      return res.status(200).json({
+        status: 'sucesso',
+        data: {
+          total: 0,
+          por_status: {},
+          por_categoria: {},
+        },
+      });
+    }
+
+    const stats = await Report.countGrouped({ where });
+    return res.status(200).json({
+      status: 'sucesso',
+      data: stats,
+    });
+  } catch (err) { next(err); }
+};
+
+// GET /reports/:id
+const getReportById = async (req, res, next) => {
+  try {
+    const { id } = req.params;
+    const reportRaw = await Report.findByPk(id);
+    if (!reportRaw) throw createError('Denúncia não encontrada', 404);
+
+    if (!podeVisualizarOcorrencia(req.user, reportRaw)) {
+      throw createError('Sem permissão para visualizar esta denúncia', 403);
+    }
+
+    const full = await Report.findByPk(id, { include: true });
+    return res.status(200).json({
+      status: 'sucesso',
+      data: { report: toPlain(full || reportRaw) },
     });
   } catch (err) { next(err); }
 };
@@ -147,6 +220,10 @@ const updateStatus = async (req, res, next) => {
 
     const report = await Report.findByPk(id);
     if (!report) throw createError('Denúncia não encontrada', 404);
+
+    if (!podeAtualizarStatusOcorrencia(req.user, report)) {
+      throw createError('Sem permissão para alterar o status desta denúncia', 403);
+    }
 
     await report.update({ status });
 
@@ -177,4 +254,12 @@ const deleteReport = async (req, res, next) => {
   } catch (err) { next(err); }
 };
 
-module.exports = { createReport, getAllReports, getReportsByLocation, updateStatus, deleteReport };
+module.exports = {
+  createReport,
+  getAllReports,
+  getReportsByLocation,
+  getReportStats,
+  getReportById,
+  updateStatus,
+  deleteReport,
+};

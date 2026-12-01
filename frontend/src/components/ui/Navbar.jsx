@@ -112,7 +112,7 @@ export default function Navbar() {
               color:'var(--brand)', border:'1px solid var(--brand-border)',
               background:'var(--brand-dim)', transition:'all .15s', whiteSpace:'nowrap',
             }}>
-              <LayoutDashboard size={14} /> Minhas Ocorrências
+              <LayoutDashboard size={14} /> {user.role === 'orgao' ? 'Painel do Órgão' : 'Minhas Ocorrências'}
             </Link>
             <Link to="/nova-ocorrencia" style={{
               display:'flex', alignItems:'center', gap:6,
@@ -175,7 +175,7 @@ export default function Navbar() {
             {user ? (
               <>
                 <Link to="/minhas-ocorrencias" onClick={closeMenu} style={{ ...linkStyle('/minhas-ocorrencias'), padding:'14px 16px', fontSize:15, color:'var(--brand)', background:'var(--brand-dim)' }}>
-                  <LayoutDashboard size={16}/> Minhas Ocorrências
+                  <LayoutDashboard size={16}/> {user.role === 'orgao' ? 'Painel do Órgão' : 'Minhas Ocorrências'}
                 </Link>
                 <Link to="/nova-ocorrencia" onClick={closeMenu} style={{ display:'flex', alignItems:'center', justifyContent:'center', gap:8, padding:'14px 16px', borderRadius:12, color:'white', background:'var(--brand)', fontWeight:800, fontSize:15 }}>
                   <Plus size={16}/> Nova Ocorrência

@@ -18,8 +18,19 @@ const STATUS_CFG = {
   rejeitado: { label: 'Rejeitado', color: '#EF4444', bg: '#FEE2E2' },
 }
 
-const CATS = ['todas', 'buraco', 'lixo', 'iluminacao', 'calcada', 'sinalizacao', 'esgoto', 'outro']
+const ALL_CATS = ['buraco', 'lixo', 'iluminacao', 'calcada', 'sinalizacao', 'esgoto', 'outro']
+const CATS = ['todas', ...ALL_CATS]
 const STATUSES = ['todos', 'pendente', 'em_analise', 'em_andamento', 'resolvido', 'rejeitado']
+
+const CAT_LABELS = {
+  buraco: 'Buraco na via',
+  lixo: 'Descarte irregular',
+  iluminacao: 'Iluminação pública',
+  calcada: 'Calçada danificada',
+  sinalizacao: 'Sinalização',
+  esgoto: 'Esgoto',
+  outro: 'Outro',
+}
 
 const CAT_EMOJI = {
   buraco: '🕳️',
@@ -111,6 +122,19 @@ export default function MapPage() {
   const [locationAccuracy, setLocationAccuracy] = useState(null)
   const [locating, setLocating] = useState(false)
   const { user } = useAuth()
+  const isOrgao = user?.role === 'orgao'
+  const categoriasPermitidas = isOrgao && Array.isArray(user?.categorias_permitidas)
+    ? ALL_CATS.filter(c => user.categorias_permitidas.includes(c))
+    : ALL_CATS
+  const availableCatOpts = isOrgao
+    ? (categoriasPermitidas.length > 1 ? ['todas', ...categoriasPermitidas] : categoriasPermitidas)
+    : CATS
+
+  useEffect(() => {
+    if (filterCat !== 'todas' && !categoriasPermitidas.includes(filterCat)) {
+      setFilterCat('todas')
+    }
+  }, [filterCat, isOrgao, user?.categorias_permitidas])
 
   const fetch = useCallback(async () => {
     setLoading(true)
@@ -381,13 +405,37 @@ export default function MapPage() {
               </button>
             </div>
 
-            <FilterGroup
-              label="Categoria"
-              opts={CATS}
-              val={filterCat}
-              set={setFilterCat}
-              emoji={CAT_EMOJI}
-            />
+            {isOrgao && (
+              <div
+                style={{
+                  marginBottom: 14,
+                  padding: '8px 10px',
+                  borderRadius: 9,
+                  background: 'var(--brand-dim)',
+                  border: '1px solid var(--brand-border)',
+                  fontSize: 12,
+                  color: 'var(--brand)',
+                  fontWeight: 600,
+                }}
+              >
+                🏛️ {user?.orgao?.nome || user?.orgao?.sigla || 'Órgão Público'}
+                {categoriasPermitidas.length === 1 && (
+                  <span style={{ display: 'block', fontSize: 11, fontWeight: 500, color: 'var(--text2)', marginTop: 2 }}>
+                    Categoria vinculada: {CAT_EMOJI[categoriasPermitidas[0]] || '📍'} {CAT_LABELS[categoriasPermitidas[0]] || categoriasPermitidas[0]}
+                  </span>
+                )}
+              </div>
+            )}
+
+            {(!isOrgao || categoriasPermitidas.length > 1) && (
+              <FilterGroup
+                label="Categoria"
+                opts={availableCatOpts}
+                val={filterCat}
+                set={setFilterCat}
+                emoji={CAT_EMOJI}
+              />
+            )}
 
             <FilterGroup
               label="Status"

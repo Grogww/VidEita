@@ -4,11 +4,13 @@ const {
   createReport,
   getAllReports,
   getReportsByLocation,
+  getReportStats,
+  getReportById,
   updateStatus,
   deleteReport,
 } = require('../controllers/ReportController');
 const { analisarImagem } = require('../controllers/AnalysisController');
-const { authMiddleware, adminMiddleware } = require('../middlewares/authMiddleware');
+const { authMiddleware, adminOrOrgaoMiddleware } = require('../middlewares/authMiddleware');
 const { aiRateLimit } = require('../middlewares/aiRateLimitMiddleware');
 const { validarImagem } = require('../middlewares/imageValidationMiddleware');
 const { upload } = require('../services/uploadService');
@@ -18,7 +20,7 @@ const { upload } = require('../services/uploadService');
  * /reports:
  *   get:
  *     summary: Listar ocorrências
- *     description: Usuários comuns veem apenas suas próprias ocorrências. Administradores veem todas.
+ *     description: Usuários comuns veem apenas suas próprias ocorrências. Usuários de órgãos públicos veem apenas ocorrências das suas categorias vinculadas. Administradores veem todas.
  *     tags: [Ocorrências]
  *     security:
  *       - bearerAuth: []
@@ -132,6 +134,70 @@ router.get('/', authMiddleware, getAllReports);
  *         $ref: '#/components/responses/InternalError'
  */
 router.get('/nearby', authMiddleware, getReportsByLocation);
+
+/**
+ * @swagger
+ * /reports/stats:
+ *   get:
+ *     summary: Estatísticas de ocorrências no escopo do usuário
+ *     description: Retorna totais agregados por status e categoria, respeitando as permissões do cidadão, órgão público ou administrador.
+ *     tags: [Ocorrências]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: query
+ *         name: status
+ *         schema:
+ *           type: string
+ *           enum: [pendente, em_analise, em_andamento, resolvido, rejeitado]
+ *       - in: query
+ *         name: categoria
+ *         schema:
+ *           type: string
+ *     responses:
+ *       200:
+ *         description: Estatísticas retornadas com sucesso.
+ *       401:
+ *         $ref: '#/components/responses/Unauthorized'
+ *       500:
+ *         $ref: '#/components/responses/InternalError'
+ */
+router.get('/stats', authMiddleware, getReportStats);
+
+/**
+ * @swagger
+ * /reports/{id}:
+ *   get:
+ *     summary: Obter detalhes de uma ocorrência por ID
+ *     description: Cidadãos acessam apenas suas próprias ocorrências. Órgãos públicos acessam apenas ocorrências das suas categorias. Administradores acessam qualquer ocorrência.
+ *     tags: [Ocorrências]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *           format: uuid
+ *         description: ID da ocorrência.
+ *     responses:
+ *       200:
+ *         description: Detalhes da ocorrência retornados com sucesso.
+ *         content:
+ *           application/json:
+ *             schema:
+ *               $ref: '#/components/schemas/CreateReportResponse'
+ *       401:
+ *         $ref: '#/components/responses/Unauthorized'
+ *       403:
+ *         $ref: '#/components/responses/Forbidden'
+ *       404:
+ *         $ref: '#/components/responses/NotFound'
+ *       500:
+ *         $ref: '#/components/responses/InternalError'
+ */
+router.get('/:id', authMiddleware, getReportById);
 
 /**
  * @swagger
@@ -271,7 +337,7 @@ router.post('/', authMiddleware, upload.single('imagem'), validarImagem, createR
  * /reports/{id}/status:
  *   patch:
  *     summary: Atualizar status de uma ocorrência
- *     description: Apenas administradores podem alterar o status.
+ *     description: Administradores podem alterar qualquer ocorrência; órgãos públicos podem alterar apenas ocorrências de suas categorias.
  *     tags: [Ocorrências]
  *     security:
  *       - bearerAuth: []
@@ -307,7 +373,7 @@ router.post('/', authMiddleware, upload.single('imagem'), validarImagem, createR
  *       500:
  *         $ref: '#/components/responses/InternalError'
  */
-router.patch('/:id/status', authMiddleware, adminMiddleware, updateStatus);
+router.patch('/:id/status', authMiddleware, adminOrOrgaoMiddleware, updateStatus);
 
 /**
  * @swagger

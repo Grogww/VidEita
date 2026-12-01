@@ -2,6 +2,11 @@ const jwt = require('jsonwebtoken');
 const { OAuth2Client } = require('google-auth-library');
 const { randomUUID } = require('crypto');
 const User = require('../models/User');
+const {
+  normalizarEmail,
+  resolverCategorizacaoPorEmail,
+  sincronizarUsuario,
+} = require('../services/orgaoPermissionService');
 const { createError } = require('../middlewares/errorMiddleware');
 const { getJwtSecret } = require('../config/jwt');
 
@@ -17,11 +22,12 @@ const register = async (req, res, next) => {
     const { nome, email, senha } = req.body;
     if (!nome || !email || !senha) throw createError('Nome, e-mail e senha são obrigatórios', 400);
 
-    const exists = await User.findOne({ where: { email } });
+    const emailNorm = normalizarEmail(email);
+    const exists = await User.findOne({ where: { email: emailNorm } });
     if (exists) throw createError('Este e-mail já está cadastrado', 409);
 
-    const role = email === process.env.ADMIN_EMAIL ? 'admin' : 'user';
-    const user = await User.create({ nome, email, senha, role });
+    const { role, orgao_id } = await resolverCategorizacaoPorEmail(emailNorm);
+    const user = await User.create({ nome, email: emailNorm, senha, role, orgao_id });
     const token = gerarToken(user.id);
 
     return res.status(201).json({
@@ -37,11 +43,17 @@ const login = async (req, res, next) => {
     const { email, senha } = req.body;
     if (!email || !senha) throw createError('E-mail e senha são obrigatórios', 400);
 
-    const user = await User.findOne({ where: { email } });
+    const emailNorm = normalizarEmail(email);
+    let user = await User.findOne({ where: { email: emailNorm } });
+    if (!user && email !== emailNorm) {
+      user = await User.findOne({ where: { email } });
+    }
     if (!user) throw createError('E-mail ou senha incorretos', 401);
 
     const ok = await user.verificarSenha(senha);
     if (!ok) throw createError('E-mail ou senha incorretos', 401);
+
+    user = await sincronizarUsuario(user);
 
     const token = gerarToken(user.id);
     return res.status(200).json({
@@ -68,24 +80,28 @@ const loginGoogle = async (req, res, next) => {
     if (!payload?.email || !payload?.sub) throw createError('Token do Google inválido', 401);
     if (payload.email_verified === false) throw createError('E-mail do Google não verificado', 401);
 
+    const emailNorm = normalizarEmail(payload.email);
     let user = await User.findOne({ where: { google_id: payload.sub } });
 
     if (!user) {
-      const byEmail = await User.findOne({ where: { email: payload.email } });
+      const byEmail = await User.findOne({ where: { email: emailNorm } });
       if (byEmail) {
         await User.linkGoogleAccount(byEmail.id, payload.sub, payload.name || byEmail.nome);
         user = await User.findByPk(byEmail.id);
       } else {
-        const role = payload.email === process.env.ADMIN_EMAIL ? 'admin' : 'user';
+        const { role, orgao_id } = await resolverCategorizacaoPorEmail(emailNorm);
         user = await User.create({
-          nome: payload.name || payload.email.split('@')[0],
-          email: payload.email,
+          nome: payload.name || emailNorm.split('@')[0],
+          email: emailNorm,
           google_id: payload.sub,
           senha: randomUUID(),
           role,
+          orgao_id,
         });
       }
     }
+
+    user = await sincronizarUsuario(user);
 
     const token = gerarToken(user.id);
     return res.status(200).json({

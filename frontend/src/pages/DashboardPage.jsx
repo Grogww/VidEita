@@ -15,6 +15,15 @@ const STATUS_CFG = {
 }
 
 const CAT_EMOJI = { buraco:'🕳️', lixo:'🗑️', iluminacao:'💡', calcada:'🚶', sinalizacao:'🚧', esgoto:'💧', outro:'📍' }
+const CAT_LABEL = {
+  buraco: 'Buraco na via',
+  lixo: 'Descarte irregular',
+  iluminacao: 'Iluminação pública',
+  calcada: 'Calçada danificada',
+  sinalizacao: 'Sinalização',
+  esgoto: 'Esgoto',
+  outro: 'Outro',
+}
 
 const TABS = [
   { k:'todos',      l:'Todos' },
@@ -37,6 +46,15 @@ export default function DashboardPage() {
   }, [])
 
   const filtered = tab === 'todos' ? reports : reports.filter(r => r.status === tab)
+  const isOrgao = user?.role === 'orgao'
+  const categoriasOrgao = isOrgao && Array.isArray(user?.categorias_permitidas)
+    ? user.categorias_permitidas.map(c => CAT_LABEL[c] || c).join(', ')
+    : ''
+  const roleBadge = user?.role === 'admin'
+    ? '👑 Administrador'
+    : isOrgao
+      ? `🏛️ ${user?.orgao?.sigla || 'Órgão Público'}`
+      : 'Cidadão'
 
   return (
     <div style={{ minHeight:'100vh', background:'var(--bg)' }}>
@@ -50,7 +68,7 @@ export default function DashboardPage() {
           </Link>
           <div style={{ background:'var(--bg2)', border:'1px solid var(--border)', borderRadius:14, overflow:'hidden' }}>
             {[
-              { icon:<LayoutDashboard size={15}/>, label:'Minhas Ocorrência', to:'/minhas-ocorrencias', active:true },
+              { icon:<LayoutDashboard size={15}/>, label: isOrgao ? 'Painel do Órgão' : 'Minhas Ocorrência', to:'/minhas-ocorrencias', active:true },
               { icon:<MapPin size={15}/>, label:'Ver no mapa', to:'/mapa', active:false },
             ].map((item,i)=>(
               <Link key={i} to={item.to} style={{ display:'flex', alignItems:'center', gap:10, padding:'13px 16px', fontSize:13, fontWeight:item.active?600:400, color:item.active?'var(--brand)':'var(--text2)', background:item.active?'var(--brand-dim)':'none', borderLeft:item.active?'3px solid var(--brand)':'3px solid transparent', textDecoration:'none', transition:'all .15s' }}>
@@ -64,7 +82,7 @@ export default function DashboardPage() {
                 </div>
                 <div style={{ overflow:'hidden' }}>
                   <p style={{ fontSize:12, fontWeight:600, overflow:'hidden', textOverflow:'ellipsis', whiteSpace:'nowrap' }}>{user?.nome}</p>
-                  <p style={{ fontSize:11, color:'var(--text3)' }}>{user?.role === 'admin' ? '👑 Administrador' : 'Cidadão'}</p>
+                  <p style={{ fontSize:11, color:'var(--text3)' }}>{roleBadge}</p>
                 </div>
               </div>
             </div>
@@ -88,8 +106,14 @@ export default function DashboardPage() {
         <main>
           <div className="dashboard-header" style={{ display:'flex', justifyContent:'space-between', alignItems:'flex-start', marginBottom:24 }}>
             <div>
-              <h1 style={{ fontFamily:'var(--font-display)', fontSize:26, fontWeight:800, letterSpacing:'-0.5px', marginBottom:4 }}>Minhas Ocorrência</h1>
-              <p style={{ color:'var(--text3)', fontSize:13 }}>Acompanhe o andamento das suas Ocorrência.</p>
+              <h1 style={{ fontFamily:'var(--font-display)', fontSize:26, fontWeight:800, letterSpacing:'-0.5px', marginBottom:4 }}>
+                {isOrgao ? `Ocorrências — ${user?.orgao?.sigla || 'Órgão Público'}` : 'Minhas Ocorrência'}
+              </h1>
+              <p style={{ color:'var(--text3)', fontSize:13 }}>
+                {isOrgao
+                  ? (categoriasOrgao ? `Categorias vinculadas: ${categoriasOrgao}.` : 'Ocorrências vinculadas ao órgão.')
+                  : 'Acompanhe o andamento das suas Ocorrência.'}
+              </p>
             </div>
             <span style={{ background:'var(--brand-dim)', color:'var(--brand)', fontWeight:700, fontSize:14, padding:'5px 14px', borderRadius:99, border:'1px solid var(--brand-border)' }}>
               {reports.length} total
@@ -119,7 +143,9 @@ export default function DashboardPage() {
               <p style={{ fontSize:32, marginBottom:12 }}>📋</p>
               <p style={{ fontFamily:'var(--font-display)', fontSize:16, fontWeight:700, marginBottom:6 }}>Nenhuma Ocorrência encontrada</p>
               <p style={{ color:'var(--text3)', fontSize:13, marginBottom:20 }}>
-                {tab==='todos' ? 'Você ainda não fez nenhuma Ocorrência.' : 'Nenhuma Ocorrência nessa categoria.'}
+                {isOrgao
+                  ? 'Nenhuma ocorrência encontrada para as categorias vinculadas a este órgão.'
+                  : (tab==='todos' ? 'Você ainda não fez nenhuma Ocorrência.' : 'Nenhuma Ocorrência nessa categoria.')}
               </p>
               <Link to="/nova-ocorrencia" style={{ display:'inline-flex', alignItems:'center', gap:6, background:'var(--brand)', color:'white', padding:'10px 20px', borderRadius:9, fontSize:14, fontWeight:600, textDecoration:'none' }}>
                 <Plus size={14}/> Fazer primeira Ocorrência

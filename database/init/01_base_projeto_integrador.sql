@@ -8,14 +8,17 @@ SET NAMES utf8mb4;
 SET FOREIGN_KEY_CHECKS = 0;
 
 -- Remove tabelas da modelagem antiga e da nova, para permitir importação limpa.
+DROP TABLE IF EXISTS ai_analysis_logs;
 DROP TABLE IF EXISTS report_encaminhamentos;
 DROP TABLE IF EXISTS report_status_history;
 DROP TABLE IF EXISTS report_attachments;
 DROP TABLE IF EXISTS reports;
+DROP TABLE IF EXISTS orgao_email_regras;
+DROP TABLE IF EXISTS orgao_categorias;
+DROP TABLE IF EXISTS users;
 DROP TABLE IF EXISTS orgaos_publicos;
 DROP TABLE IF EXISTS report_statuses;
 DROP TABLE IF EXISTS report_categories;
-DROP TABLE IF EXISTS users;
 
 DROP TABLE IF EXISTS anexos;
 DROP TABLE IF EXISTS bairros;
@@ -31,13 +34,30 @@ DROP TABLE IF EXISTS cidadao;
 
 SET FOREIGN_KEY_CHECKS = 1;
 
+CREATE TABLE orgaos_publicos (
+  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
+  nome VARCHAR(140) NOT NULL,
+  sigla VARCHAR(20) NULL,
+  email_contato VARCHAR(180) NULL,
+  telefone_contato VARCHAR(30) NULL,
+  endereco VARCHAR(255) NULL,
+  horario_funcionamento VARCHAR(120) NULL,
+  ativo TINYINT(1) NOT NULL DEFAULT 1,
+  criado_em DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  atualizado_em DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (id),
+  UNIQUE KEY uk_orgaos_publicos_nome (nome),
+  KEY idx_orgaos_publicos_ativo (ativo)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
 CREATE TABLE users (
   id CHAR(36) NOT NULL,
   nome VARCHAR(120) NOT NULL,
   email VARCHAR(180) NOT NULL,
   google_id VARCHAR(255) NULL,
   senha VARCHAR(255) NOT NULL,
-  role ENUM('user','admin') NOT NULL DEFAULT 'user',
+  role ENUM('user','orgao','admin') NOT NULL DEFAULT 'user',
+  orgao_id BIGINT UNSIGNED NULL,
   ativo TINYINT(1) NOT NULL DEFAULT 1,
   telefone VARCHAR(30) NULL,
   bairro VARCHAR(100) NULL,
@@ -47,7 +67,11 @@ CREATE TABLE users (
   UNIQUE KEY uk_users_email (email),
   UNIQUE KEY uk_users_google_id (google_id),
   KEY idx_users_role (role),
-  KEY idx_users_ativo (ativo)
+  KEY idx_users_orgao (orgao_id),
+  KEY idx_users_ativo (ativo),
+  CONSTRAINT fk_users_orgao
+    FOREIGN KEY (orgao_id) REFERENCES orgaos_publicos(id)
+    ON DELETE SET NULL ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE report_categories (
@@ -75,20 +99,35 @@ CREATE TABLE report_statuses (
   KEY idx_report_statuses_ativo_ordem (ativo, ordem)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE orgaos_publicos (
+CREATE TABLE orgao_categorias (
+  orgao_id BIGINT UNSIGNED NOT NULL,
+  categoria_codigo VARCHAR(30) NOT NULL,
+  criado_em DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+  PRIMARY KEY (orgao_id, categoria_codigo),
+  KEY idx_orgao_categorias_categoria (categoria_codigo),
+  CONSTRAINT fk_orgao_categorias_orgao
+    FOREIGN KEY (orgao_id) REFERENCES orgaos_publicos(id)
+    ON DELETE CASCADE ON UPDATE CASCADE,
+  CONSTRAINT fk_orgao_categorias_categoria
+    FOREIGN KEY (categoria_codigo) REFERENCES report_categories(codigo)
+    ON DELETE CASCADE ON UPDATE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+
+CREATE TABLE orgao_email_regras (
   id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-  nome VARCHAR(140) NOT NULL,
-  sigla VARCHAR(20) NULL,
-  email_contato VARCHAR(180) NULL,
-  telefone_contato VARCHAR(30) NULL,
-  endereco VARCHAR(255) NULL,
-  horario_funcionamento VARCHAR(120) NULL,
+  orgao_id BIGINT UNSIGNED NOT NULL,
+  tipo ENUM('email','dominio') NOT NULL DEFAULT 'email',
+  padrao VARCHAR(180) NOT NULL,
   ativo TINYINT(1) NOT NULL DEFAULT 1,
   criado_em DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   atualizado_em DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
   PRIMARY KEY (id),
-  UNIQUE KEY uk_orgaos_publicos_nome (nome),
-  KEY idx_orgaos_publicos_ativo (ativo)
+  UNIQUE KEY uk_orgao_email_regras_tipo_padrao (tipo, padrao),
+  KEY idx_orgao_email_regras_orgao (orgao_id),
+  KEY idx_orgao_email_regras_ativo (ativo),
+  CONSTRAINT fk_orgao_email_regras_orgao
+    FOREIGN KEY (orgao_id) REFERENCES orgaos_publicos(id)
+    ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 CREATE TABLE reports (
@@ -339,8 +378,39 @@ INSERT INTO orgaos_publicos (nome, sigla, email_contato, telefone_contato, ender
   ('Serviço Municipal de Água e Saneamento', 'SMAS', 'saneamento@videira.sc.gov.br', '(49) 3533-2104', 'Vazamentos, esgoto e saneamento.'),
   ('Departamento de Trânsito', 'DTRANS', 'transito@videira.sc.gov.br', '(49) 3533-2106', 'Sinalização e mobilidade urbana.'),
   ('Ouvidoria Municipal', 'OUV', 'ouvidoria@videira.sc.gov.br', '(49) 3533-2100', 'Triagem e atendimento inicial das ocorrências.'),
-  ('Centrais Elétricas de Santa Catarina', 'CELESC', NULL, NULL, 'Rede elétrica e postes.'),
-  ('VISAN', 'VISAN', NULL, NULL, 'Abastecimento de água e esgoto.');
+  ('Centrais Elétricas de Santa Catarina', 'CELESC', 'energia@celesc.com.br', NULL, 'Rede elétrica e postes.'),
+  ('VISAN', 'VISAN', 'saneamento@visan.sc.gov.br', NULL, 'Abastecimento de água e esgoto.');
+
+-- Mapeamento de categorias permitidas por órgão público
+INSERT INTO orgao_categorias (orgao_id, categoria_codigo)
+SELECT o.id, m.categoria_codigo
+FROM orgaos_publicos o
+JOIN (
+  SELECT 'CELESC' AS sigla, 'iluminacao' AS categoria_codigo
+  UNION ALL SELECT 'VISAN', 'esgoto'
+  UNION ALL SELECT 'SMAS', 'esgoto'
+  UNION ALL SELECT 'SIU', 'buraco'
+  UNION ALL SELECT 'SIU', 'calcada'
+  UNION ALL SELECT 'SIU', 'iluminacao'
+  UNION ALL SELECT 'DLU', 'lixo'
+  UNION ALL SELECT 'DTRANS', 'sinalizacao'
+  UNION ALL SELECT 'OUV', 'outro'
+) m ON m.sigla = o.sigla;
+
+-- Regras de categorização automática de usuários de órgãos por e-mail específico
+INSERT INTO orgao_email_regras (orgao_id, tipo, padrao, ativo)
+SELECT o.id, 'email', m.padrao, 1
+FROM orgaos_publicos o
+JOIN (
+  SELECT 'CELESC' AS sigla, 'energia@celesc.com.br' AS padrao
+  UNION ALL SELECT 'VISAN', 'saneamento@visan.sc.gov.br'
+  UNION ALL SELECT 'SMAS', 'saneamento@videira.sc.gov.br'
+  UNION ALL SELECT 'SIU', 'infraestrutura@videira.sc.gov.br'
+  UNION ALL SELECT 'DLU', 'limpeza@videira.sc.gov.br'
+  UNION ALL SELECT 'DTRANS', 'transito@videira.sc.gov.br'
+  UNION ALL SELECT 'OUV', 'ouvidoria@videira.sc.gov.br'
+) m ON m.sigla = o.sigla;
 
 -- Usuários e ocorrências NÃO são semeados aqui.
 -- O administrador é criado pelo backend (SEED_ADMIN_* em docker-compose.yml / .env).
+-- Usuários de exemplo de órgãos podem ser semeados via `npm run seed:orgaos` ou SEED_ORGAO_USERS=true.
