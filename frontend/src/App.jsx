@@ -7,6 +7,7 @@ import MapPage      from './pages/MapPage'
 import NewReportPage from './pages/NewReportPage'
 import DashboardPage from './pages/DashboardPage'
 import AdminOrgaosPage from './pages/AdminOrgaosPage'
+import AdminUsuariosPage from './pages/AdminUsuariosPage'
 
 function Guard({ children }) {
   const { user, loading } = useAuth()
@@ -43,6 +44,7 @@ function AppRoutes() {
       {/* Rotas oficiais */}
       <Route path="/nova-ocorrencia" element={<Guard><NewReportPage /></Guard>} />
       <Route path="/minhas-ocorrencias" element={<Guard><DashboardPage /></Guard>} />
+      <Route path="/admin/usuarios" element={<AdminGuard><AdminUsuariosPage /></AdminGuard>} />
       <Route path="/admin/orgaos" element={<AdminGuard><AdminOrgaosPage /></AdminGuard>} />
 
       {/* Compatibilidade com nomes antigos dos botões */}

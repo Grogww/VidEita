@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
-import { Loader, Building2 } from 'lucide-react'
+import { Link } from 'react-router-dom'
+import { Loader, Building2, ArrowLeft } from 'lucide-react'
 import toast from 'react-hot-toast'
 import Navbar from '../components/ui/Navbar'
 import { orgaosApi } from '../services/api'
@@ -37,6 +38,9 @@ export default function AdminOrgaosPage() {
     <div style={{ minHeight:'100vh', background:'var(--bg)' }}>
       <Navbar />
       <div className="fade-up" style={{ maxWidth:480, margin:'0 auto', padding:'40px 24px' }}>
+        <Link to="/admin/usuarios" style={{ display:'inline-flex', alignItems:'center', gap:6, fontSize:13, color:'var(--text3)', marginBottom:16 }}>
+          <ArrowLeft size={14}/> Voltar para usuários
+        </Link>
         <h1 style={{ fontFamily:'var(--font-display)', fontSize:26, fontWeight:800, letterSpacing:'-0.5px', marginBottom:4 }}>
           Contas de órgãos
         </h1>
