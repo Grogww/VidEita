@@ -5,6 +5,7 @@ import toast from 'react-hot-toast'
 import { reportsApi } from '../services/api'
 import { useAuth } from '../context/AuthContext'
 import Navbar from '../components/ui/Navbar'
+import ReportDetailModal from '../components/reports/ReportDetailModal'
 
 const STATUS_CFG = {
   pendente:     { label:'Recebida',     color:'#F59E0B', bg:'#FEF3C7' },
@@ -27,6 +28,7 @@ export default function DashboardPage() {
   const [reports, setReports] = useState([])
   const [loading, setLoading] = useState(true)
   const [tab, setTab]         = useState('todos')
+  const [detalhe, setDetalhe] = useState(null)
   const { user }              = useAuth()
 
   useEffect(() => {
@@ -133,6 +135,7 @@ export default function DashboardPage() {
                 const protocol = `#VB-${new Date(r.criado_em).getFullYear()}-${r.id.substring(0,5).toUpperCase()}`
                 return (
                   <div key={r.id} className="dashboard-card" style={{ background:'var(--bg2)', borderRadius:12, border:'1px solid var(--border)', padding:'16px 20px', display:'flex', alignItems:'center', gap:16, transition:'all .15s', cursor:'pointer' }}
+                    onClick={()=>setDetalhe(r)}
                     onMouseEnter={e=>{e.currentTarget.style.borderColor='var(--brand-border)';e.currentTarget.style.boxShadow='var(--shadow-sm)'}}
                     onMouseLeave={e=>{e.currentTarget.style.borderColor='var(--border)';e.currentTarget.style.boxShadow='none'}}>
                     <span style={{ fontSize:24, flexShrink:0 }}>{CAT_EMOJI[r.categoria]||'📍'}</span>
@@ -157,6 +160,7 @@ export default function DashboardPage() {
           )}
         </main>
       </div>
+      {detalhe && <ReportDetailModal report={detalhe} statusCfg={STATUS_CFG} onClose={()=>setDetalhe(null)}/>}
     </div>
   )
 }
