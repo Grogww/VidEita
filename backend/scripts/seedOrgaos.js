@@ -1,4 +1,4 @@
-// Semeia contas de exemplo para cada órgão público configurado em `orgaoEmailConfig.js`.
+// Semeia as contas de demonstração dos órgãos listadas em `orgaoConfig.js`.
 // Uso: SEED_ORGAO_PASSWORD=123456 npm run seed:orgaos
 require('dotenv').config();
 process.env.SEED_ORGAO_USERS = 'true';

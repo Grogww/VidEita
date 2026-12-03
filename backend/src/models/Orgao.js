@@ -1,14 +1,5 @@
 const db = require('../config/db');
 
-const normalizarEmail = (email) => String(email || '').trim().toLowerCase();
-
-const extrairDominio = (email) => {
-  const norm = normalizarEmail(email);
-  const idx = norm.lastIndexOf('@');
-  if (idx < 0 || idx === norm.length - 1) return null;
-  return norm.slice(idx); // inclui '@'
-};
-
 const Orgao = {
   async findBySigla(sigla) {
     const rows = await db.query(
@@ -27,9 +18,6 @@ const Orgao = {
     return rows[0] || null;
   },
 
-  async findAllActive() {
-    return db.query('SELECT * FROM orgaos_publicos WHERE ativo = 1 ORDER BY nome ASC');
-  },
 
   async findCategoriasByOrgaoId(orgaoId) {
     if (!orgaoId) return [];
@@ -44,55 +32,14 @@ const Orgao = {
     return rows.map((row) => row.categoria_codigo);
   },
 
-  async listEmailRegrasAtivas() {
-    return db.query(
-      `SELECT r.id, r.orgao_id, r.tipo, r.padrao, o.nome AS orgao_nome, o.sigla AS orgao_sigla, o.email_contato
-       FROM orgao_email_regras r
-       JOIN orgaos_publicos o ON o.id = r.orgao_id
-       WHERE r.ativo = 1 AND o.ativo = 1
-       ORDER BY FIELD(r.tipo, 'email', 'dominio'), r.id ASC`
-    );
-  },
-
-  async findByEmail(email) {
-    const emailNorm = normalizarEmail(email);
-    if (!emailNorm) return null;
-
-    // Prioridade 1: correspondência exata de e-mail cadastrado na tabela
-    let rows = await db.query(
-      `SELECT o.id, o.nome, o.sigla, o.email_contato
-       FROM orgao_email_regras r
-       JOIN orgaos_publicos o ON o.id = r.orgao_id
-       WHERE r.ativo = 1 AND o.ativo = 1
-         AND r.tipo = 'email'
-         AND LOWER(r.padrao) = ?
-       LIMIT 1`,
-      [emailNorm]
-    );
-
-    // Prioridade 2: correspondência opcional por domínio cadastrado na tabela
-    if (!rows.length) {
-      const dominio = extrairDominio(emailNorm);
-      if (dominio) {
-        const dominioSemArroba = dominio.slice(1);
-        rows = await db.query(
-          `SELECT o.id, o.nome, o.sigla, o.email_contato
-           FROM orgao_email_regras r
-           JOIN orgaos_publicos o ON o.id = r.orgao_id
-           WHERE r.ativo = 1 AND o.ativo = 1
-             AND r.tipo = 'dominio'
-             AND (LOWER(r.padrao) = ? OR LOWER(r.padrao) = ?)
-           LIMIT 1`,
-          [dominio, dominioSemArroba]
-        );
-      }
-    }
-
-    if (!rows.length) return null;
-
-    const orgao = rows[0];
-    const categorias = await this.findCategoriasByOrgaoId(orgao.id);
-    return { ...orgao, categorias };
+  async findAllActive() {
+    const orgaos = await db.query('SELECT id, nome, sigla FROM orgaos_publicos WHERE ativo = 1 ORDER BY nome ASC');
+    return Promise.all(orgaos.map(async (o) => ({
+      id: Number(o.id),
+      nome: o.nome,
+      sigla: o.sigla,
+      categorias: await this.findCategoriasByOrgaoId(o.id),
+    })));
   },
 };
 

@@ -113,23 +113,6 @@ CREATE TABLE orgao_categorias (
     ON DELETE CASCADE ON UPDATE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
-CREATE TABLE orgao_email_regras (
-  id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-  orgao_id BIGINT UNSIGNED NOT NULL,
-  tipo ENUM('email','dominio') NOT NULL DEFAULT 'email',
-  padrao VARCHAR(180) NOT NULL,
-  ativo TINYINT(1) NOT NULL DEFAULT 1,
-  criado_em DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-  atualizado_em DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
-  PRIMARY KEY (id),
-  UNIQUE KEY uk_orgao_email_regras_tipo_padrao (tipo, padrao),
-  KEY idx_orgao_email_regras_orgao (orgao_id),
-  KEY idx_orgao_email_regras_ativo (ativo),
-  CONSTRAINT fk_orgao_email_regras_orgao
-    FOREIGN KEY (orgao_id) REFERENCES orgaos_publicos(id)
-    ON DELETE CASCADE ON UPDATE CASCADE
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
-
 CREATE TABLE reports (
   id CHAR(36) NOT NULL,
   protocolo VARCHAR(30) GENERATED ALWAYS AS (
@@ -397,20 +380,6 @@ JOIN (
   UNION ALL SELECT 'OUV', 'outro'
 ) m ON m.sigla = o.sigla;
 
--- Regras de categorização automática de usuários de órgãos por e-mail específico
-INSERT INTO orgao_email_regras (orgao_id, tipo, padrao, ativo)
-SELECT o.id, 'email', m.padrao, 1
-FROM orgaos_publicos o
-JOIN (
-  SELECT 'CELESC' AS sigla, 'energia@celesc.com.br' AS padrao
-  UNION ALL SELECT 'VISAN', 'saneamento@visan.sc.gov.br'
-  UNION ALL SELECT 'SMAS', 'saneamento@videira.sc.gov.br'
-  UNION ALL SELECT 'SIU', 'infraestrutura@videira.sc.gov.br'
-  UNION ALL SELECT 'DLU', 'limpeza@videira.sc.gov.br'
-  UNION ALL SELECT 'DTRANS', 'transito@videira.sc.gov.br'
-  UNION ALL SELECT 'OUV', 'ouvidoria@videira.sc.gov.br'
-) m ON m.sigla = o.sigla;
-
 -- Usuários e ocorrências NÃO são semeados aqui.
 -- O administrador é criado pelo backend (SEED_ADMIN_* em docker-compose.yml / .env).
--- Usuários de exemplo de órgãos podem ser semeados via `npm run seed:orgaos` ou SEED_ORGAO_USERS=true.
+-- Contas de órgãos são criadas pelo administrador; as de demonstração via `npm run seed:orgaos` ou SEED_ORGAO_USERS=true.

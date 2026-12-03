@@ -4,8 +4,8 @@ const { randomUUID } = require('crypto');
 const {
   DEFAULT_ORGAO_CATEGORIAS,
   DEFAULT_ORGAO_CONTATO_EMAILS,
-  obterRegrasConfiguradas,
-} = require('./orgaoEmailConfig');
+  CONTAS_DEMO_ORGAOS,
+} = require('./orgaoConfig');
 
 let pool;
 
@@ -184,7 +184,7 @@ const ensureOrgaoPermissionsSchema = async () => {
       );
     }
 
-    // 3. Garante tabelas de categorias por órgão e regras de e-mail por órgão
+    // 3. Garante tabela de categorias por órgão
     await execute(`
       CREATE TABLE IF NOT EXISTS orgao_categorias (
         orgao_id BIGINT UNSIGNED NOT NULL,
@@ -197,25 +197,6 @@ const ensureOrgaoPermissionsSchema = async () => {
           ON DELETE CASCADE ON UPDATE CASCADE,
         CONSTRAINT fk_orgao_categorias_categoria
           FOREIGN KEY (categoria_codigo) REFERENCES report_categories(codigo)
-          ON DELETE CASCADE ON UPDATE CASCADE
-      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
-    `);
-
-    await execute(`
-      CREATE TABLE IF NOT EXISTS orgao_email_regras (
-        id BIGINT UNSIGNED NOT NULL AUTO_INCREMENT,
-        orgao_id BIGINT UNSIGNED NOT NULL,
-        tipo ENUM('email','dominio') NOT NULL DEFAULT 'email',
-        padrao VARCHAR(180) NOT NULL,
-        ativo TINYINT(1) NOT NULL DEFAULT 1,
-        criado_em DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
-        atualizado_em DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3) ON UPDATE CURRENT_TIMESTAMP(3),
-        PRIMARY KEY (id),
-        UNIQUE KEY uk_orgao_email_regras_tipo_padrao (tipo, padrao),
-        KEY idx_orgao_email_regras_orgao (orgao_id),
-        KEY idx_orgao_email_regras_ativo (ativo),
-        CONSTRAINT fk_orgao_email_regras_orgao
-          FOREIGN KEY (orgao_id) REFERENCES orgaos_publicos(id)
           ON DELETE CASCADE ON UPDATE CASCADE
       ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
     `);
@@ -238,64 +219,8 @@ const ensureOrgaoPermissionsSchema = async () => {
         );
       }
     }
-
-    // 6. Semeia regras de e-mail configuradas (idempotente)
-    const regras = obterRegrasConfiguradas();
-    for (const regra of regras) {
-      await execute(
-        `INSERT IGNORE INTO orgao_email_regras (orgao_id, tipo, padrao, ativo)
-         SELECT o.id, ?, ?, 1 FROM orgaos_publicos o WHERE o.sigla = ?`,
-        [regra.tipo, regra.padrao, regra.sigla]
-      );
-    }
-
-    // 7. Categoriza retroativamente usuários já existentes que correspondam às regras
-    await sincronizarUsuariosExistentesComOrgaos();
   } catch (err) {
     console.log(`⚠️ Não foi possível ajustar o schema de permissões por órgão: ${err.message}`);
-  }
-};
-
-const sincronizarUsuariosExistentesComOrgaos = async () => {
-  const regras = await query(
-    `SELECT r.orgao_id, r.tipo, LOWER(r.padrao) AS padrao
-     FROM orgao_email_regras r
-     JOIN orgaos_publicos o ON o.id = r.orgao_id
-     WHERE r.ativo = 1 AND o.ativo = 1
-     ORDER BY FIELD(r.tipo, 'email', 'dominio'), r.id ASC`
-  );
-
-  const usuarios = await query(
-    `SELECT id, email, role, orgao_id FROM users WHERE role <> 'admin'`
-  );
-
-  let atualizados = 0;
-  for (const u of usuarios) {
-    const emailNorm = String(u.email || '').trim().toLowerCase();
-    const idx = emailNorm.lastIndexOf('@');
-    const dominio = idx >= 0 ? emailNorm.slice(idx) : null;
-
-    const regraExata = regras.find((r) => r.tipo === 'email' && r.padrao === emailNorm);
-    const regraDominio = !regraExata && dominio
-      ? regras.find((r) => r.tipo === 'dominio' && (r.padrao === dominio || `@${r.padrao}` === dominio))
-      : null;
-
-    const matched = regraExata || regraDominio;
-    const novoRole = matched ? 'orgao' : 'user';
-    const novoOrgaoId = matched ? Number(matched.orgao_id) : null;
-    const atualOrgaoId = u.orgao_id ? Number(u.orgao_id) : null;
-
-    if (u.role !== novoRole || atualOrgaoId !== novoOrgaoId) {
-      await execute(
-        `UPDATE users SET role = ?, orgao_id = ? WHERE id = ?`,
-        [novoRole, novoOrgaoId, u.id]
-      );
-      atualizados += 1;
-    }
-  }
-
-  if (atualizados > 0) {
-    console.log(`🏛️ ${atualizados} usuário(s) categorizado(s) conforme as regras de órgãos públicos`);
   }
 };
 
@@ -304,21 +229,20 @@ const ensureSeedOrgaoUsers = async () => {
   const password = process.env.SEED_ORGAO_PASSWORD || process.env.SEED_ADMIN_PASSWORD;
   if (!password) return;
 
-  const regrasEmail = obterRegrasConfiguradas().filter((r) => r.tipo === 'email');
   const hash = await bcrypt.hash(password, 12);
 
-  for (const regra of regrasEmail) {
-    const orgaoRows = await query('SELECT id FROM orgaos_publicos WHERE sigla = ? AND ativo = 1 LIMIT 1', [regra.sigla]);
+  for (const conta of CONTAS_DEMO_ORGAOS) {
+    const orgaoRows = await query('SELECT id FROM orgaos_publicos WHERE sigla = ? AND ativo = 1 LIMIT 1', [conta.sigla]);
     if (!orgaoRows.length) continue;
 
     const orgaoId = Number(orgaoRows[0].id);
-    const existing = await query('SELECT id, role FROM users WHERE email = ? LIMIT 1', [regra.padrao]);
+    const existing = await query('SELECT id, role FROM users WHERE email = ? LIMIT 1', [conta.email]);
 
     if (existing.length) {
       if (existing[0].role !== 'admin') {
         await execute(
           'UPDATE users SET nome = ?, senha = ?, role = ?, orgao_id = ?, ativo = 1 WHERE id = ?',
-          [regra.nomePadrao, hash, 'orgao', orgaoId, existing[0].id]
+          [conta.nome, hash, 'orgao', orgaoId, existing[0].id]
         );
       }
       continue;
@@ -327,9 +251,9 @@ const ensureSeedOrgaoUsers = async () => {
     await execute(
       `INSERT INTO users (id, nome, email, senha, role, orgao_id, ativo)
        VALUES (?, ?, ?, ?, 'orgao', ?, 1)`,
-      [randomUUID(), regra.nomePadrao, regra.padrao, hash, orgaoId]
+      [randomUUID(), conta.nome, conta.email, hash, orgaoId]
     );
-    console.log(`🏛️ Usuário de órgão semeado: ${regra.padrao} (${regra.sigla})`);
+    console.log(`🏛️ Usuário de órgão semeado: ${conta.email} (${conta.sigla})`);
   }
 };
 
@@ -395,6 +319,5 @@ module.exports = {
   normalizeBool,
   connectDatabase,
   ensureOrgaoPermissionsSchema,
-  sincronizarUsuariosExistentesComOrgaos,
   ensureSeedOrgaoUsers,
 };

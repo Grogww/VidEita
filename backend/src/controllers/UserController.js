@@ -2,11 +2,8 @@ const jwt = require('jsonwebtoken');
 const { OAuth2Client } = require('google-auth-library');
 const { randomUUID } = require('crypto');
 const User = require('../models/User');
-const {
-  normalizarEmail,
-  resolverCategorizacaoPorEmail,
-  sincronizarUsuario,
-} = require('../services/orgaoPermissionService');
+const Orgao = require('../models/Orgao');
+const { normalizarEmail } = require('../services/orgaoPermissionService');
 const { createError } = require('../middlewares/errorMiddleware');
 const { getJwtSecret } = require('../config/jwt');
 
@@ -26,8 +23,7 @@ const register = async (req, res, next) => {
     const exists = await User.findOne({ where: { email: emailNorm } });
     if (exists) throw createError('Este e-mail já está cadastrado', 409);
 
-    const { role, orgao_id } = await resolverCategorizacaoPorEmail(emailNorm);
-    const user = await User.create({ nome, email: emailNorm, senha, role, orgao_id });
+    const user = await User.create({ nome, email: emailNorm, senha });
     const token = gerarToken(user.id);
 
     return res.status(201).json({
@@ -52,8 +48,6 @@ const login = async (req, res, next) => {
 
     const ok = await user.verificarSenha(senha);
     if (!ok) throw createError('E-mail ou senha incorretos', 401);
-
-    user = await sincronizarUsuario(user);
 
     const token = gerarToken(user.id);
     return res.status(200).json({
@@ -89,19 +83,14 @@ const loginGoogle = async (req, res, next) => {
         await User.linkGoogleAccount(byEmail.id, payload.sub, payload.name || byEmail.nome);
         user = await User.findByPk(byEmail.id);
       } else {
-        const { role, orgao_id } = await resolverCategorizacaoPorEmail(emailNorm);
         user = await User.create({
           nome: payload.name || emailNorm.split('@')[0],
           email: emailNorm,
           google_id: payload.sub,
           senha: randomUUID(),
-          role,
-          orgao_id,
         });
       }
     }
-
-    user = await sincronizarUsuario(user);
 
     const token = gerarToken(user.id);
     return res.status(200).json({
@@ -119,4 +108,33 @@ const getProfile = async (req, res, next) => {
   } catch (err) { next(err); }
 };
 
-module.exports = { register, login, loginGoogle, getProfile };
+const listarOrgaos = async (req, res, next) => {
+  try {
+    const orgaos = await Orgao.findAllActive();
+    return res.status(200).json({ status: 'sucesso', data: { orgaos } });
+  } catch (err) { next(err); }
+};
+
+const criarContaOrgao = async (req, res, next) => {
+  try {
+    const { nome, email, senha, orgao_id } = req.body;
+    if (!nome || !email || !senha || !orgao_id) throw createError('Nome, e-mail, senha e órgão são obrigatórios', 400);
+    if (String(senha).length < 6) throw createError('A senha deve ter pelo menos 6 caracteres', 400);
+
+    const orgao = await Orgao.findById(orgao_id);
+    if (!orgao) throw createError('Órgão não encontrado', 400);
+
+    const emailNorm = normalizarEmail(email);
+    const exists = await User.findOne({ where: { email: emailNorm } });
+    if (exists) throw createError('Este e-mail já está cadastrado', 409);
+
+    const user = await User.create({ nome, email: emailNorm, senha, role: 'orgao', orgao_id: Number(orgao.id) });
+    return res.status(201).json({
+      status: 'sucesso',
+      mensagem: 'Conta de órgão criada',
+      data: { user: user.toJSON() },
+    });
+  } catch (err) { next(err); }
+};
+
+module.exports = { register, login, loginGoogle, getProfile, listarOrgaos, criarContaOrgao };

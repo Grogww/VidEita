@@ -112,14 +112,6 @@ const User = {
     return this.findByPk(id);
   },
 
-  async updateCategorizacao(id, { role, orgao_id = null }) {
-    await db.execute(
-      `UPDATE users SET role = ?, orgao_id = ? WHERE id = ?`,
-      [role, orgao_id || null, id]
-    );
-    return this.findByPk(id);
-  },
-
   async findAll({ where = {}, order } = {}) {
     const { clause, params } = buildWhere(where);
     let orderClause = 'ORDER BY u.criado_em DESC';

@@ -33,6 +33,7 @@ const options = {
     tags: [
       { name: 'Usuários', description: 'Cadastro, login, Google OAuth e perfil' },
       { name: 'Ocorrências', description: 'Criação, listagem, mapa e gestão de ocorrências' },
+      { name: 'Órgãos', description: 'Contas de acesso dos órgãos públicos, criadas pelo administrador' },
       { name: 'Arquivos', description: 'Arquivos/imagens servidos pelo backend a partir do MinIO' },
     ],
     components: {

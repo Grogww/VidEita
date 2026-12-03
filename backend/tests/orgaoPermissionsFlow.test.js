@@ -1,4 +1,4 @@
-// Testes de integração HTTP completos cobrindo categorização por e-mail de órgãos públicos,
+// Testes de integração HTTP cobrindo criação de contas de órgão pelo admin,
 // isolamento de listagem/mapa/estatísticas, bloqueio de acesso cruzado por ID e não-regressão.
 const { test, before, after, beforeEach, mock } = require('node:test');
 const assert = require('node:assert/strict');
@@ -6,7 +6,6 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 
 process.env.JWT_SECRET = 'segredo-teste-permissoes';
-process.env.ADMIN_EMAIL = 'admin@prefeitura.gov.br';
 process.env.NODE_ENV = 'test';
 
 const app = require('../app');
@@ -18,12 +17,6 @@ const ORGAOS_DB = {
   6: { id: 6, nome: 'Centrais Elétricas de Santa Catarina', sigla: 'CELESC', email_contato: 'energia@celesc.com.br', categorias: ['iluminacao'] },
   7: { id: 7, nome: 'VISAN', sigla: 'VISAN', email_contato: 'saneamento@visan.sc.gov.br', categorias: ['esgoto'] },
   1: { id: 1, nome: 'Secretaria de Infraestrutura Urbana', sigla: 'SIU', email_contato: 'infraestrutura@videira.sc.gov.br', categorias: ['buraco', 'calcada', 'iluminacao'] },
-};
-
-const EMAIL_RULES = {
-  'energia@celesc.com.br': 6,
-  'saneamento@visan.sc.gov.br': 7,
-  'infraestrutura@videira.sc.gov.br': 1,
 };
 
 let usersStore;
@@ -110,11 +103,8 @@ const requestJson = async (rota, { method = 'GET', token, body } = {}) => {
 };
 
 before(async () => {
-  mock.method(Orgao, 'findByEmail', async (email) => {
-    const norm = String(email || '').trim().toLowerCase();
-    const orgaoId = EMAIL_RULES[norm];
-    return orgaoId ? { ...ORGAOS_DB[orgaoId] } : null;
-  });
+  mock.method(Orgao, 'findById', async (id) => ORGAOS_DB[Number(id)] || null);
+  mock.method(Orgao, 'findAllActive', async () => Object.values(ORGAOS_DB));
 
   mock.method(User, 'findOne', async ({ where = {} } = {}) => {
     for (const raw of usersStore.values()) {
@@ -138,14 +128,6 @@ before(async () => {
       ativo: 1,
     };
     usersStore.set(id, raw);
-    return hydrateFakeUser(raw);
-  });
-
-  mock.method(User, 'updateCategorizacao', async (id, { role, orgao_id }) => {
-    const raw = usersStore.get(id);
-    if (!raw) return null;
-    raw.role = role;
-    raw.orgao_id = orgao_id || null;
     return hydrateFakeUser(raw);
   });
 
@@ -204,39 +186,19 @@ beforeEach(async () => {
   ]);
 });
 
-test('POST /users/register categoriza automaticamente usuários de órgãos conforme e-mail', async () => {
+test('POST /users/register cria sempre cidadão, mesmo com e-mail de órgão', async () => {
   usersStore.delete('u-celesc');
-  usersStore.delete('u-visan');
 
-  const regEnergia = await requestJson('/users/register', {
+  const res = await requestJson('/users/register', {
     method: 'POST',
-    body: { nome: 'Novo CELESC', email: 'Energia@CELESC.com.br', senha: 'secret' },
+    body: { nome: 'Novo CELESC', email: 'energia@celesc.com.br', senha: 'secret' },
   });
-  assert.equal(regEnergia.status, 201);
-  assert.equal(regEnergia.corpo.data.user.role, 'orgao');
-  assert.equal(regEnergia.corpo.data.user.orgao.sigla, 'CELESC');
-  assert.deepEqual(regEnergia.corpo.data.user.categorias_permitidas, ['iluminacao']);
-
-  const regSaneamento = await requestJson('/users/register', {
-    method: 'POST',
-    body: { nome: 'Novo VISAN', email: 'saneamento@visan.sc.gov.br', senha: 'secret' },
-  });
-  assert.equal(regSaneamento.status, 201);
-  assert.equal(regSaneamento.corpo.data.user.role, 'orgao');
-  assert.equal(regSaneamento.corpo.data.user.orgao.sigla, 'VISAN');
-  assert.deepEqual(regSaneamento.corpo.data.user.categorias_permitidas, ['esgoto']);
-
-  const regCidadao = await requestJson('/users/register', {
-    method: 'POST',
-    body: { nome: 'Carlos', email: 'carlos@gmail.com', senha: 'secret' },
-  });
-  assert.equal(regCidadao.status, 201);
-  assert.equal(regCidadao.corpo.data.user.role, 'user');
-  assert.equal(regCidadao.corpo.data.user.orgao, null);
+  assert.equal(res.status, 201);
+  assert.equal(res.corpo.data.user.role, 'user');
+  assert.equal(res.corpo.data.user.orgao, null);
 });
 
-test('POST /users/login categoriza retroativamente usuário pré-existente cujo e-mail pertence a um órgão', async () => {
-  // Simula usuário já cadastrado antes da feature, com role 'user' e sem orgao_id
+test('POST /users/login mantém o papel de cidadão cujo e-mail coincide com o de um órgão', async () => {
   usersStore.get('u-celesc').role = 'user';
   usersStore.get('u-celesc').orgao_id = null;
 
@@ -244,11 +206,63 @@ test('POST /users/login categoriza retroativamente usuário pré-existente cujo 
     method: 'POST',
     body: { email: 'energia@celesc.com.br', senha: '123456' },
   });
-
   assert.equal(res.status, 200);
-  assert.equal(res.corpo.data.user.role, 'orgao');
-  assert.equal(res.corpo.data.user.orgao.sigla, 'CELESC');
-  assert.deepEqual(res.corpo.data.user.categorias_permitidas, ['iluminacao']);
+  assert.equal(res.corpo.data.user.role, 'user');
+});
+
+test('rotas /orgaos são restritas ao admin', async () => {
+  for (const id of ['u-cidadao-1', 'u-celesc']) {
+    const lista = await requestJson('/orgaos', { token: tokenDe(id) });
+    assert.equal(lista.status, 403);
+    const criar = await requestJson('/orgaos/contas', {
+      method: 'POST',
+      token: tokenDe(id),
+      body: { nome: 'X', email: 'x@orgao.gov.br', senha: '123456', orgao_id: 6 },
+    });
+    assert.equal(criar.status, 403);
+  }
+  assert.equal((await requestJson('/orgaos')).status, 401);
+});
+
+test('admin lista órgãos e cria conta que entra com papel e categorias do órgão', async () => {
+  const lista = await requestJson('/orgaos', { token: tokenDe('u-admin') });
+  assert.equal(lista.status, 200);
+  assert.ok(lista.corpo.data.orgaos.some((o) => o.sigla === 'CELESC'));
+
+  const criar = await requestJson('/orgaos/contas', {
+    method: 'POST',
+    token: tokenDe('u-admin'),
+    body: { nome: 'Plantão CELESC', email: ' Plantao@CELESC.com.br ', senha: '123456', orgao_id: 6, role: 'admin' },
+  });
+  assert.equal(criar.status, 201);
+  assert.equal(criar.corpo.data.user.role, 'orgao');
+  assert.equal(criar.corpo.data.user.email, 'plantao@celesc.com.br');
+  assert.equal(criar.corpo.data.user.orgao.sigla, 'CELESC');
+  assert.deepEqual(criar.corpo.data.user.categorias_permitidas, ['iluminacao']);
+
+  const login = await requestJson('/users/login', {
+    method: 'POST',
+    body: { email: 'plantao@celesc.com.br', senha: '123456' },
+  });
+  assert.equal(login.status, 200);
+  assert.equal(login.corpo.data.user.role, 'orgao');
+});
+
+test('criação de conta de órgão valida dados, órgão e e-mail repetido', async () => {
+  const token = tokenDe('u-admin');
+  const base = { nome: 'Equipe', email: 'nova@orgao.gov.br', senha: '123456', orgao_id: 6 };
+
+  const semCampos = await requestJson('/orgaos/contas', { method: 'POST', token, body: { nome: 'Equipe' } });
+  assert.equal(semCampos.status, 400);
+
+  const senhaCurta = await requestJson('/orgaos/contas', { method: 'POST', token, body: { ...base, senha: '123' } });
+  assert.equal(senhaCurta.status, 400);
+
+  const orgaoInexistente = await requestJson('/orgaos/contas', { method: 'POST', token, body: { ...base, orgao_id: 999 } });
+  assert.equal(orgaoInexistente.status, 400);
+
+  const repetido = await requestJson('/orgaos/contas', { method: 'POST', token, body: { ...base, email: 'maria@email.com' } });
+  assert.equal(repetido.status, 409);
 });
 
 test('GET /reports isola listagem: energia vê só iluminação, saneamento vê só esgoto e SIU vê só suas categorias', async () => {
