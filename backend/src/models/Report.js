@@ -9,14 +9,31 @@ const validFields = new Set([
 ]);
 
 const buildWhere = (where = {}) => {
-  const entries = Object.entries(where)
-    .filter(([field, value]) => validFields.has(field) && value !== undefined && value !== null && value !== '');
+  const clauses = [];
+  const params = [];
 
-  if (!entries.length) return { clause: '', params: [] };
+  for (const [field, value] of Object.entries(where)) {
+    if (!validFields.has(field) || value === undefined || value === null || value === '') continue;
+
+    if (Array.isArray(value)) {
+      if (value.length === 0) {
+        clauses.push('1 = 0');
+      } else {
+        clauses.push(`r.${field} IN (${value.map(() => '?').join(', ')})`);
+        params.push(...value);
+      }
+      continue;
+    }
+
+    clauses.push(`r.${field} = ?`);
+    params.push(value);
+  }
+
+  if (!clauses.length) return { clause: '', params: [] };
 
   return {
-    clause: `WHERE ${entries.map(([field]) => `r.${field} = ?`).join(' AND ')}`,
-    params: entries.map(([, value]) => value),
+    clause: `WHERE ${clauses.join(' AND ')}`,
+    params,
   };
 };
 
@@ -167,6 +184,27 @@ const Report = {
     const countRows = await db.query(`SELECT COUNT(*) AS total FROM reports r ${clause}`, params);
     const rows = await this.findAll({ where, include, order, limit, offset });
     return { count: Number(countRows[0]?.total || 0), rows };
+  },
+
+  async countGrouped({ where = {} } = {}) {
+    const { clause, params } = buildWhere(where);
+    const [totalRows, statusRows, categoriaRows] = await Promise.all([
+      db.query(`SELECT COUNT(*) AS total FROM reports r ${clause}`, params),
+      db.query(`SELECT r.status, COUNT(*) AS total FROM reports r ${clause} GROUP BY r.status`, params),
+      db.query(`SELECT r.categoria, COUNT(*) AS total FROM reports r ${clause} GROUP BY r.categoria`, params),
+    ]);
+
+    const por_status = {};
+    for (const row of statusRows) por_status[row.status] = Number(row.total || 0);
+
+    const por_categoria = {};
+    for (const row of categoriaRows) por_categoria[row.categoria] = Number(row.total || 0);
+
+    return {
+      total: Number(totalRows[0]?.total || 0),
+      por_status,
+      por_categoria,
+    };
   },
 
   async update(data, { where = {} } = {}) {

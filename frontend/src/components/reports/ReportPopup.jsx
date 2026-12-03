@@ -55,7 +55,7 @@ export default function ReportPopup({ report, onStatusChange, onOpenDetails }) {
       <button onClick={abrirDetalhes} style={{ marginTop:12, width:'100%', display:'flex', alignItems:'center', justifyContent:'center', gap:6, padding:'8px 0', fontSize:12, fontWeight:600, color:'var(--brand)', background:'var(--brand-dim)', border:'1px solid var(--brand-border)', borderRadius:8, cursor:'pointer', fontFamily:'var(--font-body)' }}>
         <Maximize2 size={12}/> Ver detalhes
       </button>
-      {user?.role==='admin'&&(
+      {(user?.role === 'admin' || (user?.role === 'orgao' && user?.categorias_permitidas?.includes(report.categoria))) && (
         <div style={{ marginTop:12, paddingTop:10, borderTop:'1px solid var(--border)' }}>
           <p style={{ fontSize:10, fontWeight:700, color:'var(--text3)', marginBottom:7, letterSpacing:.4 }}>ATUALIZAR STATUS</p>
           <div style={{ display:'flex', flexWrap:'wrap', gap:4 }}>

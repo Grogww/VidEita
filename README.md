@@ -67,6 +67,9 @@ Observações:
 
 - O administrador é **recriado a cada inicialização do backend**, e a senha dele é sempre
   a de `SEED_ADMIN_PASSWORD`. Alterar a senha pela interface não persiste após reiniciar.
+- Contas de **órgãos públicos** não são criadas pelo cadastro: o administrador as cria em
+  **Órgãos** (http://localhost:8080/admin/orgaos), escolhendo o órgão. A conta só vê e atualiza
+  as ocorrências das categorias que o órgão atende.
 - Estas senhas são fracas **de propósito** (uso em sala de aula/avaliação). Para qualquer uso
   fora disso, defina valores próprios no `.env`, como descrito a seguir.
 
@@ -88,6 +91,7 @@ docker compose up --build -d
 | `MINIO_ACCESS_KEY`, `MINIO_SECRET_KEY` | Credenciais do MinIO | valores de demonstração |
 | `MINIO_IMAGE` | Imagem Docker do armazenamento | `pgsty/silo:RELEASE.2026-10-26T00-00-00Z` |
 | `SEED_ADMIN_EMAIL`, `SEED_ADMIN_PASSWORD`, `SEED_ADMIN_NAME` | Administrador do sistema | valores de demonstração |
+| `SEED_ORGAO_USERS`, `SEED_ORGAO_PASSWORD` | Cria as contas de demonstração dos órgãos públicos a cada inicialização | `false`; senha igual à do admin se vazia |
 | `JWT_SECRET` | Assinatura dos tokens de login | **vazio**: o backend gera um segredo aleatório a cada início (as sessões caem ao reiniciar) |
 | `JWT_EXPIRES_IN` | Validade do token | `7d` |
 | `CORS_ORIGIN` | Origens permitidas na API | `*` |

@@ -1,6 +1,11 @@
 const mysql = require('mysql2/promise');
 const bcrypt = require('bcryptjs');
 const { randomUUID } = require('crypto');
+const {
+  DEFAULT_ORGAO_CATEGORIAS,
+  DEFAULT_ORGAO_CONTATO_EMAILS,
+  CONTAS_DEMO_ORGAOS,
+} = require('./orgaoConfig');
 
 let pool;
 
@@ -126,6 +131,132 @@ const ensureAiSchema = async () => {
   }
 };
 
+const ensureOrgaoPermissionsSchema = async () => {
+  try {
+    // 1. Garante role 'orgao' em users.role sem perda de dados
+    const roleColumns = await query(
+      `SELECT COLUMN_TYPE FROM INFORMATION_SCHEMA.COLUMNS
+       WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'users' AND COLUMN_NAME = 'role'`,
+      [config.database]
+    );
+
+    if (roleColumns.length && !String(roleColumns[0].COLUMN_TYPE).includes("'orgao'")) {
+      await execute(
+        `ALTER TABLE users MODIFY COLUMN role ENUM('user','orgao','admin') NOT NULL DEFAULT 'user'`
+      );
+      console.log("🏛️ Role 'orgao' adicionada à coluna users.role");
+    }
+
+    // 2. Garante coluna users.orgao_id, índice e chave estrangeira
+    const orgaoColumns = await query(
+      `SELECT COLUMN_NAME FROM INFORMATION_SCHEMA.COLUMNS
+       WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'users' AND COLUMN_NAME = 'orgao_id'`,
+      [config.database]
+    );
+
+    if (!orgaoColumns.length) {
+      await execute(`ALTER TABLE users ADD COLUMN orgao_id BIGINT UNSIGNED NULL AFTER role`);
+      console.log('🏛️ Coluna users.orgao_id criada');
+    }
+
+    const orgaoIndexes = await query(
+      `SELECT INDEX_NAME FROM INFORMATION_SCHEMA.STATISTICS
+       WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'users' AND INDEX_NAME = 'idx_users_orgao'`,
+      [config.database]
+    );
+
+    if (!orgaoIndexes.length) {
+      await execute(`ALTER TABLE users ADD KEY idx_users_orgao (orgao_id)`);
+    }
+
+    const orgaoFks = await query(
+      `SELECT CONSTRAINT_NAME FROM INFORMATION_SCHEMA.TABLE_CONSTRAINTS
+       WHERE TABLE_SCHEMA = ? AND TABLE_NAME = 'users' AND CONSTRAINT_NAME = 'fk_users_orgao'`,
+      [config.database]
+    );
+
+    if (!orgaoFks.length) {
+      await execute(
+        `ALTER TABLE users
+         ADD CONSTRAINT fk_users_orgao
+         FOREIGN KEY (orgao_id) REFERENCES orgaos_publicos(id)
+         ON DELETE SET NULL ON UPDATE CASCADE`
+      );
+    }
+
+    // 3. Garante tabela de categorias por órgão
+    await execute(`
+      CREATE TABLE IF NOT EXISTS orgao_categorias (
+        orgao_id BIGINT UNSIGNED NOT NULL,
+        categoria_codigo VARCHAR(30) NOT NULL,
+        criado_em DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
+        PRIMARY KEY (orgao_id, categoria_codigo),
+        KEY idx_orgao_categorias_categoria (categoria_codigo),
+        CONSTRAINT fk_orgao_categorias_orgao
+          FOREIGN KEY (orgao_id) REFERENCES orgaos_publicos(id)
+          ON DELETE CASCADE ON UPDATE CASCADE,
+        CONSTRAINT fk_orgao_categorias_categoria
+          FOREIGN KEY (categoria_codigo) REFERENCES report_categories(codigo)
+          ON DELETE CASCADE ON UPDATE CASCADE
+      ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci
+    `);
+
+    // 4. Atualiza e-mail de contato padrão em órgãos que ainda não possuem
+    for (const [sigla, emailContato] of Object.entries(DEFAULT_ORGAO_CONTATO_EMAILS)) {
+      await execute(
+        `UPDATE orgaos_publicos SET email_contato = ? WHERE sigla = ? AND (email_contato IS NULL OR email_contato = '')`,
+        [emailContato, sigla]
+      );
+    }
+
+    // 5. Semeia categorias permitidas por órgão (idempotente)
+    for (const [sigla, categorias] of Object.entries(DEFAULT_ORGAO_CATEGORIAS)) {
+      for (const categoria of categorias) {
+        await execute(
+          `INSERT IGNORE INTO orgao_categorias (orgao_id, categoria_codigo)
+           SELECT o.id, ? FROM orgaos_publicos o WHERE o.sigla = ?`,
+          [categoria, sigla]
+        );
+      }
+    }
+  } catch (err) {
+    console.log(`⚠️ Não foi possível ajustar o schema de permissões por órgão: ${err.message}`);
+  }
+};
+
+const ensureSeedOrgaoUsers = async () => {
+  if (String(process.env.SEED_ORGAO_USERS || '').toLowerCase() !== 'true') return;
+  const password = process.env.SEED_ORGAO_PASSWORD || process.env.SEED_ADMIN_PASSWORD;
+  if (!password) return;
+
+  const hash = await bcrypt.hash(password, 12);
+
+  for (const conta of CONTAS_DEMO_ORGAOS) {
+    const orgaoRows = await query('SELECT id FROM orgaos_publicos WHERE sigla = ? AND ativo = 1 LIMIT 1', [conta.sigla]);
+    if (!orgaoRows.length) continue;
+
+    const orgaoId = Number(orgaoRows[0].id);
+    const existing = await query('SELECT id, role FROM users WHERE email = ? LIMIT 1', [conta.email]);
+
+    if (existing.length) {
+      if (existing[0].role !== 'admin') {
+        await execute(
+          'UPDATE users SET nome = ?, senha = ?, role = ?, orgao_id = ?, ativo = 1 WHERE id = ?',
+          [conta.nome, hash, 'orgao', orgaoId, existing[0].id]
+        );
+      }
+      continue;
+    }
+
+    await execute(
+      `INSERT INTO users (id, nome, email, senha, role, orgao_id, ativo)
+       VALUES (?, ?, ?, ?, 'orgao', ?, 1)`,
+      [randomUUID(), conta.nome, conta.email, hash, orgaoId]
+    );
+    console.log(`🏛️ Usuário de órgão semeado: ${conta.email} (${conta.sigla})`);
+  }
+};
+
 const ensureSeedAdmin = async () => {
   const email = process.env.SEED_ADMIN_EMAIL;
   const password = process.env.SEED_ADMIN_PASSWORD;
@@ -166,7 +297,9 @@ const connectDatabase = async () => {
       console.log(`✅ MySQL conectado em ${config.host}:${config.port}/${config.database}`);
       await ensureGoogleAuthColumns();
       await ensureAiSchema();
+      await ensureOrgaoPermissionsSchema();
       await ensureSeedAdmin();
+      await ensureSeedOrgaoUsers();
       return;
     } catch (err) {
       lastError = err;
@@ -185,4 +318,6 @@ module.exports = {
   serialize,
   normalizeBool,
   connectDatabase,
+  ensureOrgaoPermissionsSchema,
+  ensureSeedOrgaoUsers,
 };

@@ -7,6 +7,7 @@ require('dotenv').config();
 
 const userRoutes = require('./src/routes/userRoutes');
 const reportRoutes = require('./src/routes/reportRoutes');
+const orgaoRoutes = require('./src/routes/orgaoRoutes');
 const { errorMiddleware } = require('./src/middlewares/errorMiddleware');
 const { servirArquivo } = require('./src/services/uploadService');
 
@@ -56,6 +57,7 @@ app.use('/api-docs', swaggerUi.serve, swaggerUi.setup(swaggerSpec, {
 
 app.use('/users', userRoutes);
 app.use('/reports', reportRoutes);
+app.use('/orgaos', orgaoRoutes);
 
 // Rota não encontrada
 app.use((req, res) => {

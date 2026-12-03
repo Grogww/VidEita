@@ -59,10 +59,13 @@ services:
       JWT_EXPIRES_IN: ${JWT_EXPIRES_IN:-7d}
 
       # Administrador criado/atualizado a cada inicialização do backend.
-      ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-admin@prefeitura.gov.br}
       SEED_ADMIN_EMAIL: ${SEED_ADMIN_EMAIL:-admin@prefeitura.gov.br}
       SEED_ADMIN_PASSWORD: ${SEED_ADMIN_PASSWORD:-123456}
       SEED_ADMIN_NAME: ${SEED_ADMIN_NAME:-Administrador}
+
+      # Órgãos públicos: seed opcional das contas de demonstração.
+      SEED_ORGAO_USERS: ${SEED_ORGAO_USERS:-false}
+      SEED_ORGAO_PASSWORD: ${SEED_ORGAO_PASSWORD:-}
 
       UPLOAD_DIR: /app/uploads
       CORS_ORIGIN: ${CORS_ORIGIN:-*}

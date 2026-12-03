@@ -6,11 +6,18 @@ import LoginPage    from './pages/LoginPage'
 import MapPage      from './pages/MapPage'
 import NewReportPage from './pages/NewReportPage'
 import DashboardPage from './pages/DashboardPage'
+import AdminOrgaosPage from './pages/AdminOrgaosPage'
 
 function Guard({ children }) {
   const { user, loading } = useAuth()
   if (loading) return <Loader />
   return user ? children : <Navigate to="/entrar" replace />
+}
+
+function AdminGuard({ children }) {
+  const { user, loading } = useAuth()
+  if (loading) return <Loader />
+  return user?.role === 'admin' ? children : <Navigate to="/mapa" replace />
 }
 
 function Loader() {
@@ -36,6 +43,7 @@ function AppRoutes() {
       {/* Rotas oficiais */}
       <Route path="/nova-ocorrencia" element={<Guard><NewReportPage /></Guard>} />
       <Route path="/minhas-ocorrencias" element={<Guard><DashboardPage /></Guard>} />
+      <Route path="/admin/orgaos" element={<AdminGuard><AdminOrgaosPage /></AdminGuard>} />
 
       {/* Compatibilidade com nomes antigos dos botões */}
       <Route path="/nova-denuncia" element={<Navigate to="/nova-ocorrencia" replace />} />

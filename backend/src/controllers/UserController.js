@@ -2,6 +2,8 @@ const jwt = require('jsonwebtoken');
 const { OAuth2Client } = require('google-auth-library');
 const { randomUUID } = require('crypto');
 const User = require('../models/User');
+const Orgao = require('../models/Orgao');
+const { normalizarEmail } = require('../services/orgaoPermissionService');
 const { createError } = require('../middlewares/errorMiddleware');
 const { getJwtSecret } = require('../config/jwt');
 
@@ -17,11 +19,11 @@ const register = async (req, res, next) => {
     const { nome, email, senha } = req.body;
     if (!nome || !email || !senha) throw createError('Nome, e-mail e senha são obrigatórios', 400);
 
-    const exists = await User.findOne({ where: { email } });
+    const emailNorm = normalizarEmail(email);
+    const exists = await User.findOne({ where: { email: emailNorm } });
     if (exists) throw createError('Este e-mail já está cadastrado', 409);
 
-    const role = email === process.env.ADMIN_EMAIL ? 'admin' : 'user';
-    const user = await User.create({ nome, email, senha, role });
+    const user = await User.create({ nome, email: emailNorm, senha });
     const token = gerarToken(user.id);
 
     return res.status(201).json({
@@ -37,7 +39,11 @@ const login = async (req, res, next) => {
     const { email, senha } = req.body;
     if (!email || !senha) throw createError('E-mail e senha são obrigatórios', 400);
 
-    const user = await User.findOne({ where: { email } });
+    const emailNorm = normalizarEmail(email);
+    let user = await User.findOne({ where: { email: emailNorm } });
+    if (!user && email !== emailNorm) {
+      user = await User.findOne({ where: { email } });
+    }
     if (!user) throw createError('E-mail ou senha incorretos', 401);
 
     const ok = await user.verificarSenha(senha);
@@ -68,21 +74,20 @@ const loginGoogle = async (req, res, next) => {
     if (!payload?.email || !payload?.sub) throw createError('Token do Google inválido', 401);
     if (payload.email_verified === false) throw createError('E-mail do Google não verificado', 401);
 
+    const emailNorm = normalizarEmail(payload.email);
     let user = await User.findOne({ where: { google_id: payload.sub } });
 
     if (!user) {
-      const byEmail = await User.findOne({ where: { email: payload.email } });
+      const byEmail = await User.findOne({ where: { email: emailNorm } });
       if (byEmail) {
         await User.linkGoogleAccount(byEmail.id, payload.sub, payload.name || byEmail.nome);
         user = await User.findByPk(byEmail.id);
       } else {
-        const role = payload.email === process.env.ADMIN_EMAIL ? 'admin' : 'user';
         user = await User.create({
-          nome: payload.name || payload.email.split('@')[0],
-          email: payload.email,
+          nome: payload.name || emailNorm.split('@')[0],
+          email: emailNorm,
           google_id: payload.sub,
           senha: randomUUID(),
-          role,
         });
       }
     }
@@ -103,4 +108,33 @@ const getProfile = async (req, res, next) => {
   } catch (err) { next(err); }
 };
 
-module.exports = { register, login, loginGoogle, getProfile };
+const listarOrgaos = async (req, res, next) => {
+  try {
+    const orgaos = await Orgao.findAllActive();
+    return res.status(200).json({ status: 'sucesso', data: { orgaos } });
+  } catch (err) { next(err); }
+};
+
+const criarContaOrgao = async (req, res, next) => {
+  try {
+    const { nome, email, senha, orgao_id } = req.body;
+    if (!nome || !email || !senha || !orgao_id) throw createError('Nome, e-mail, senha e órgão são obrigatórios', 400);
+    if (String(senha).length < 6) throw createError('A senha deve ter pelo menos 6 caracteres', 400);
+
+    const orgao = await Orgao.findById(orgao_id);
+    if (!orgao) throw createError('Órgão não encontrado', 400);
+
+    const emailNorm = normalizarEmail(email);
+    const exists = await User.findOne({ where: { email: emailNorm } });
+    if (exists) throw createError('Este e-mail já está cadastrado', 409);
+
+    const user = await User.create({ nome, email: emailNorm, senha, role: 'orgao', orgao_id: Number(orgao.id) });
+    return res.status(201).json({
+      status: 'sucesso',
+      mensagem: 'Conta de órgão criada',
+      data: { user: user.toJSON() },
+    });
+  } catch (err) { next(err); }
+};
+
+module.exports = { register, login, loginGoogle, getProfile, listarOrgaos, criarContaOrgao };

@@ -30,4 +30,14 @@ const adminMiddleware = (req, res, next) => {
   next();
 };
 
-module.exports = { authMiddleware, adminMiddleware };
+const adminOrOrgaoMiddleware = (req, res, next) => {
+  if (!req.user || (req.user.role !== 'admin' && req.user.role !== 'orgao')) {
+    return res.status(403).json({
+      status: 'erro',
+      mensagem: 'Acesso restrito a administradores ou órgãos públicos',
+    });
+  }
+  next();
+};
+
+module.exports = { authMiddleware, adminMiddleware, adminOrOrgaoMiddleware };
