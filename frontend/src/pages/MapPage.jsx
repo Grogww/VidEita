@@ -8,6 +8,7 @@ import { reportsApi } from '../services/api'
 import { useAuth } from '../context/AuthContext'
 import Navbar from '../components/ui/Navbar'
 import ReportPopup from '../components/reports/ReportPopup'
+import ReportDetailModal from '../components/reports/ReportDetailModal'
 import VideiraMap from '../components/map/VideiraMap'
 
 const STATUS_CFG = {
@@ -121,6 +122,7 @@ export default function MapPage() {
   const [userLocation, setUserLocation] = useState(null)
   const [locationAccuracy, setLocationAccuracy] = useState(null)
   const [locating, setLocating] = useState(false)
+  const [detalhe, setDetalhe] = useState(null)
   const { user } = useAuth()
   const isOrgao = user?.role === 'orgao'
   const categoriasPermitidas = isOrgao && Array.isArray(user?.categorias_permitidas)
@@ -640,13 +642,15 @@ export default function MapPage() {
                 icon={makePinIcon(r.status)}
               >
                 <Popup maxWidth={300} minWidth={260}>
-                  <ReportPopup report={r} onStatusChange={fetch} />
+                  <ReportPopup report={r} onStatusChange={fetch} onOpenDetails={setDetalhe} />
                 </Popup>
               </Marker>
             )
           })}
         </VideiraMap>
       </div>
+
+      {detalhe && <ReportDetailModal report={detalhe} statusCfg={STATUS_CFG} onClose={() => setDetalhe(null)} />}
     </div>
   )
 }

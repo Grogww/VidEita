@@ -1,5 +1,6 @@
 import { useState } from 'react'
-import { MapPin, Clock, Tag, User, Loader, Circle } from 'lucide-react'
+import { useMap } from 'react-leaflet'
+import { Clock, Tag, User, Loader, Circle, Maximize2 } from 'lucide-react'
 import { useAuth } from '../../context/AuthContext'
 import { reportsApi } from '../../services/api'
 import toast from 'react-hot-toast'
@@ -13,10 +14,16 @@ const STATUS_CFG = {
 }
 const CAT_EMOJI = { buraco:'🕳️', lixo:'🗑️', iluminacao:'💡', calcada:'🚶', sinalizacao:'🚧', esgoto:'💧', outro:'📍' }
 
-export default function ReportPopup({ report, onStatusChange }) {
+export default function ReportPopup({ report, onStatusChange, onOpenDetails }) {
   const { user }      = useAuth()
+  const map           = useMap()
   const [loading, setLoading] = useState(false)
   const cfg = STATUS_CFG[report.status] || STATUS_CFG.pendente
+
+  const abrirDetalhes = () => {
+    map.closePopup()
+    onOpenDetails(report)
+  }
 
   const changeStatus = async (status) => {
     setLoading(true)
@@ -28,7 +35,7 @@ export default function ReportPopup({ report, onStatusChange }) {
   return (
     <div style={{ padding:16, minWidth:240, maxWidth:280, fontFamily:'var(--font-body)' }}>
       {report.imagem_url&&(
-        <img src={report.imagem_url} alt={report.titulo} style={{ width:'100%', height:110, objectFit:'cover', borderRadius:8, marginBottom:12 }}/>
+        <img src={report.imagem_url} alt={report.titulo} onClick={abrirDetalhes} style={{ width:'100%', height:110, objectFit:'cover', borderRadius:8, marginBottom:12, cursor:'zoom-in' }}/>
       )}
       <div style={{ display:'flex', gap:8, alignItems:'flex-start', marginBottom:10 }}>
         <span style={{ fontSize:20, flexShrink:0 }}>{CAT_EMOJI[report.categoria]||'📍'}</span>
@@ -45,6 +52,9 @@ export default function ReportPopup({ report, onStatusChange }) {
         {report.autor&&<Row icon={<User size={11}/>} text={report.autor.nome}/>}
         <Row icon={<Clock size={11}/>} text={new Date(report.criado_em).toLocaleDateString('pt-BR')}/>
       </div>
+      <button onClick={abrirDetalhes} style={{ marginTop:12, width:'100%', display:'flex', alignItems:'center', justifyContent:'center', gap:6, padding:'8px 0', fontSize:12, fontWeight:600, color:'var(--brand)', background:'var(--brand-dim)', border:'1px solid var(--brand-border)', borderRadius:8, cursor:'pointer', fontFamily:'var(--font-body)' }}>
+        <Maximize2 size={12}/> Ver detalhes
+      </button>
       {(user?.role === 'admin' || (user?.role === 'orgao' && user?.categorias_permitidas?.includes(report.categoria))) && (
         <div style={{ marginTop:12, paddingTop:10, borderTop:'1px solid var(--border)' }}>
           <p style={{ fontSize:10, fontWeight:700, color:'var(--text3)', marginBottom:7, letterSpacing:.4 }}>ATUALIZAR STATUS</p>
