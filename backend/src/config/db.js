@@ -241,7 +241,7 @@ const ensureSeedOrgaoUsers = async () => {
     if (existing.length) {
       if (existing[0].role !== 'admin') {
         await execute(
-          'UPDATE users SET nome = ?, senha = ?, role = ?, orgao_id = ?, ativo = 1 WHERE id = ?',
+          'UPDATE users SET nome = ?, senha = ?, role = ?, orgao_id = ? WHERE id = ?',
           [conta.nome, hash, 'orgao', orgaoId, existing[0].id]
         );
       }

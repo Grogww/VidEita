@@ -1,7 +1,9 @@
 const express = require('express');
 const router = express.Router();
-const { register, login, loginGoogle, getProfile } = require('../controllers/UserController');
-const { authMiddleware } = require('../middlewares/authMiddleware');
+const {
+  register, login, loginGoogle, getProfile, listarUsuarios, alterarStatusUsuario,
+} = require('../controllers/UserController');
+const { authMiddleware, adminMiddleware } = require('../middlewares/authMiddleware');
 
 /**
  * @swagger
@@ -148,5 +150,63 @@ router.post('/google', loginGoogle);
  *         $ref: '#/components/responses/InternalError'
  */
 router.get('/profile', authMiddleware, getProfile);
+
+/**
+ * @swagger
+ * /users:
+ *   get:
+ *     summary: Listar todos os usuários (admin)
+ *     tags: [Usuários]
+ *     security:
+ *       - bearerAuth: []
+ *     responses:
+ *       200:
+ *         description: Usuários com perfil, status e órgão vinculado, sem a senha.
+ *       401:
+ *         $ref: '#/components/responses/Unauthorized'
+ *       403:
+ *         description: Acesso restrito a administradores.
+ */
+router.get('/', authMiddleware, adminMiddleware, listarUsuarios);
+
+/**
+ * @swagger
+ * /users/{id}/status:
+ *   patch:
+ *     summary: Inativar ou reativar um usuário (admin)
+ *     description: Conta inativa não faz login e perde o acesso na próxima requisição. Contas de administrador não podem ser inativadas.
+ *     tags: [Usuários]
+ *     security:
+ *       - bearerAuth: []
+ *     parameters:
+ *       - in: path
+ *         name: id
+ *         required: true
+ *         schema:
+ *           type: string
+ *     requestBody:
+ *       required: true
+ *       content:
+ *         application/json:
+ *           schema:
+ *             type: object
+ *             required: [ativo]
+ *             properties:
+ *               ativo:
+ *                 type: boolean
+ *                 example: false
+ *     responses:
+ *       200:
+ *         description: Status atualizado.
+ *       400:
+ *         description: Campo ativo ausente ou inválido.
+ *       401:
+ *         $ref: '#/components/responses/Unauthorized'
+ *       403:
+ *         description: Acesso restrito a administradores, ou alvo é administrador.
+ *       404:
+ *         $ref: '#/components/responses/NotFound'
+ */
+router.patch('/:id/status', authMiddleware, adminMiddleware, alterarStatusUsuario);
 
 module.exports = router;

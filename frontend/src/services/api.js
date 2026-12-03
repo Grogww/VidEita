@@ -25,6 +25,11 @@ export const reportsApi = {
   deletar:         (id)          => api.delete(`/reports/${id}`),
 }
 
+export const usuariosApi = {
+  listar:        ()           => api.get('/users'),
+  alterarStatus: (id, ativo)  => api.patch(`/users/${id}/status`, { ativo }),
+}
+
 export const orgaosApi = {
   listar:     ()      => api.get('/orgaos'),
   criarConta: (dados) => api.post('/orgaos/contas', dados),

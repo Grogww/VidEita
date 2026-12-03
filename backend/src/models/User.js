@@ -121,6 +121,20 @@ const User = {
     const rows = await db.query(`${baseSelect} ${clause} ${orderClause}`, params);
     return Promise.all(rows.map((row) => hydrateUser(row)));
   },
+
+  async listarParaAdmin() {
+    const rows = await db.query(
+      `SELECT u.id, u.nome, u.email, u.role, u.ativo, u.criado_em, o.sigla AS orgao_sigla, o.nome AS orgao_nome
+       FROM users u
+       LEFT JOIN orgaos_publicos o ON o.id = u.orgao_id
+       ORDER BY u.criado_em DESC`
+    );
+    return rows.map((row) => ({ ...db.serialize(row), ativo: Number(row.ativo) === 1 }));
+  },
+
+  async definirAtivo(id, ativo) {
+    await db.execute('UPDATE users SET ativo = ? WHERE id = ?', [ativo ? 1 : 0, id]);
+  },
 };
 
 module.exports = User;

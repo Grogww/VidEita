@@ -14,6 +14,9 @@ const gerarToken = (id) =>
     expiresIn: process.env.JWT_EXPIRES_IN || '7d',
   });
 
+const contaInativa = (user) => Number(user.ativo) === 0;
+const MSG_CONTA_INATIVA = 'Conta inativa. Procure a administração do VidEita.';
+
 const register = async (req, res, next) => {
   try {
     const { nome, email, senha } = req.body;
@@ -48,6 +51,7 @@ const login = async (req, res, next) => {
 
     const ok = await user.verificarSenha(senha);
     if (!ok) throw createError('E-mail ou senha incorretos', 401);
+    if (contaInativa(user)) throw createError(MSG_CONTA_INATIVA, 403);
 
     const token = gerarToken(user.id);
     return res.status(200).json({
@@ -91,6 +95,7 @@ const loginGoogle = async (req, res, next) => {
         });
       }
     }
+    if (contaInativa(user)) throw createError(MSG_CONTA_INATIVA, 403);
 
     const token = gerarToken(user.id);
     return res.status(200).json({
@@ -137,4 +142,31 @@ const criarContaOrgao = async (req, res, next) => {
   } catch (err) { next(err); }
 };
 
-module.exports = { register, login, loginGoogle, getProfile, listarOrgaos, criarContaOrgao };
+const listarUsuarios = async (req, res, next) => {
+  try {
+    const usuarios = await User.listarParaAdmin();
+    return res.status(200).json({ status: 'sucesso', data: { usuarios } });
+  } catch (err) { next(err); }
+};
+
+const alterarStatusUsuario = async (req, res, next) => {
+  try {
+    const { ativo } = req.body;
+    if (typeof ativo !== 'boolean') throw createError('Informe ativo como true ou false', 400);
+
+    const alvo = await User.findByPk(req.params.id);
+    if (!alvo) throw createError('Usuário não encontrado', 404);
+    if (alvo.role === 'admin') throw createError('Contas de administrador não podem ser inativadas', 403);
+
+    await User.definirAtivo(alvo.id, ativo);
+    return res.status(200).json({
+      status: 'sucesso',
+      mensagem: ativo ? 'Usuário reativado' : 'Usuário inativado',
+      data: { id: alvo.id, ativo },
+    });
+  } catch (err) { next(err); }
+};
+
+module.exports = {
+  register, login, loginGoogle, getProfile, listarOrgaos, criarContaOrgao, listarUsuarios, alterarStatusUsuario,
+};

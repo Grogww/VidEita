@@ -14,6 +14,7 @@ const authMiddleware = async (req, res, next) => {
     const user = await User.findByPk(decoded.id);
 
     if (!user) return res.status(401).json({ status: 'erro', mensagem: 'Usuário não encontrado' });
+    if (Number(user.ativo) === 0) return res.status(401).json({ status: 'erro', mensagem: 'Conta inativa' });
 
     req.user = user;
     next();
