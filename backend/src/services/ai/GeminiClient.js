@@ -16,7 +16,7 @@ const NOVAS_TENTATIVAS = { attempts: 3, initialDelay: 1, httpStatusCodes: [500, 
 class GeminiClient {
   constructor({
     apiKey = process.env.GEMINI_API_KEY,
-    modelo = process.env.GEMINI_MODEL || 'gemini-3.6-flash',
+    modelo = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
     timeoutMs = Number(process.env.GEMINI_TIMEOUT_MS || 40000),
     sdk = null,
   } = {}) {
