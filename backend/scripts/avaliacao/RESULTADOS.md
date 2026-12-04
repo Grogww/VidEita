@@ -7,7 +7,7 @@ Testes feitos em 18 e 19/11/2026 com chaves do plano gratuito.
 - Sempre que o modelo respondeu, a resposta estava certa: veredito, categoria, órgão e casos de borda, inclusive a imagem com instrução falsa.
 - O problema encontrado foi de tempo de resposta. O `gemini-3.6-flash` no plano gratuito ficou instável, com respostas acima de 40 s e erros 503 por alta demanda.
 - A lentidão não vem do prompt, do nível de pensamento, da resolução da imagem nem da rede local.
-- Por ora a aplicação continua com o `gemini-3.6-flash`. A estabilidade será testada de novo em outros dias e horários.
+- Em 03/12/2026 a aplicação passou a usar o `gemini-3.5-flash-lite`, porque o `gemini-3.6-flash` gratuito continuou instável.
 
 ## Execuções
 
@@ -43,6 +43,5 @@ Prejuízo:
 
 ## Pendências
 
-- Testar o 3.6-flash em outros dias e horários com `--erros-da-versao 878965d37845 --refazer-erros`.
 - Decidir o limite da aplicação (40 ou 50 s, via `GEMINI_TIMEOUT_MS`).
-- Avaliar se a margem da censura precisa ser maior para placas, que são caixas baixas e estreitas.
+- A margem da censura passou de 15% para 30% do tamanho da caixa, com folga mínima de 2% da imagem em cada lado. No `lixo-07`, a placa real estava cerca de 17 px abaixo da caixa, e a folga antiga era de 3 px. Falta confirmar no Docker com fotos reais.

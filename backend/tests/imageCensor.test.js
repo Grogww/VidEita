@@ -35,6 +35,11 @@ test('pixeliza só a área marcada e devolve JPEG', async () => {
   assert.ok(await variacao(r.buffer, { left: 300, top: 60, width: 80, height: 80 }) > 150);
 });
 
+test('caixa baixa deslocada ainda cobre a área logo abaixo dela', async () => {
+  const r = await censurarImagem(await criarFoto(), [[400, 250, 420, 500]]);
+  assert.ok(await variacao(r.buffer, { left: 120, top: 85, width: 60, height: 2 }) < 60);
+});
+
 test('sem áreas a imagem é regravada sem EXIF', async () => {
   const comExif = await sharp({ create: { width: 64, height: 64, channels: 3, background: '#777777' } })
     .withExif({ IFD0: { Copyright: 'dado-privado' } })

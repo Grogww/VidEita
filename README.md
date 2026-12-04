@@ -97,7 +97,7 @@ docker compose up --build -d
 | `CORS_ORIGIN` | Origens permitidas na API | `*` |
 | `VITE_GOOGLE_CLIENT_ID` / `GOOGLE_CLIENT_ID` | Login com Google | vazio (botão oculto) |
 | `GEMINI_API_KEY` | Chave da análise de imagens | vazio (ocorrências seguem sem análise) |
-| `GEMINI_MODEL` | Modelo usado na análise | `gemini-3.6-flash` |
+| `GEMINI_MODEL` | Modelo usado na análise | `gemini-3.5-flash-lite` |
 | `GEMINI_TIMEOUT_MS` | Tempo máximo de espera pela IA, somando as novas tentativas | `40000` |
 | `PERMITIR_CADASTRO_SEM_ANALISE` | Libera o envio da foto quando a análise falha. Use `true` só em testes | `false` |
 
@@ -140,6 +140,7 @@ docker compose up --build -d        # recompilar e subir (necessário após alte
 docker compose up --build --force-recreate -d   # recriar os containers
 docker compose down                 # parar
 docker compose down -v              # parar e APAGAR os volumes do MySQL e do MinIO
+docker compose logs cloudflared | grep trycloudflare.com   # link público do Cloudflare Tunnel
 ```
 
 Entrar no MySQL pelo terminal (usa as credenciais já definidas no container, sem digitar senha):

@@ -1,13 +1,15 @@
 const sharp = require('sharp');
 const { normalizarImagem } = require('./uploadService');
 
-const MARGEM = 0.15;
+const MARGEM = 0.3;
+const FOLGA_MINIMA = 20;
 const BLOCOS = 8;
 
 // Converte [ymin, xmin, ymax, xmax] de 0 a 1000 em pixels, com folga em volta.
+// A folga mínima cobre caixas baixas, como placas, que o modelo às vezes desloca.
 const paraPixels = ([ymin, xmin, ymax, xmax], largura, altura) => {
-  const folgaX = (xmax - xmin) * MARGEM;
-  const folgaY = (ymax - ymin) * MARGEM;
+  const folgaX = Math.max((xmax - xmin) * MARGEM, FOLGA_MINIMA);
+  const folgaY = Math.max((ymax - ymin) * MARGEM, FOLGA_MINIMA);
   const left = Math.max(0, Math.floor(((xmin - folgaX) / 1000) * largura));
   const top = Math.max(0, Math.floor(((ymin - folgaY) / 1000) * altura));
   const right = Math.min(largura, Math.ceil(((xmax + folgaX) / 1000) * largura));

@@ -83,7 +83,7 @@ services:
 
       # Análise de imagens com Gemini. Sem chave, a ocorrência segue sem sugestões.
       GEMINI_API_KEY: ${GEMINI_API_KEY:-}
-      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.6-flash}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
       GEMINI_TIMEOUT_MS: ${GEMINI_TIMEOUT_MS:-40000}
       # true libera o envio da foto quando a análise falha (apenas para testes).
       PERMITIR_CADASTRO_SEM_ANALISE: ${PERMITIR_CADASTRO_SEM_ANALISE:-false}
@@ -108,6 +108,13 @@ services:
       - "8080:80"
     depends_on:
       - backend
+
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    command: tunnel --url http://nginx:80
+    restart: unless-stopped
+    depends_on:
+      - nginx
 
   adminer:
     image: adminer:latest
