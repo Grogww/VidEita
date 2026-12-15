@@ -1,4 +1,9 @@
 {
+  "scripts": {
+    "cloudflare": "node cloudflare.js",
+    "cloudflare:url": "node cloudflare.js --url",
+    "cloudflare:stop": "node cloudflare.js --stop"
+  },
   "dependencies": {
     "@ngrok/ngrok": "^1.7.0",
     "dotenv": "^17.4.2"

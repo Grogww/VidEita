@@ -23,7 +23,7 @@ iluminação etc.) em um mapa e acompanharem o atendimento pela prefeitura.
 6. [Armazenamento de imagens](#armazenamento-de-imagens)
 7. [Análise de imagens com IA](#análise-de-imagens-com-ia)
 8. [Login com Google (opcional)](#login-com-google-opcional)
-9. [Acesso pelo celular com ngrok (opcional)](#acesso-pelo-celular-com-ngrok-opcional)
+9. [Acesso externo com Cloudflare Tunnel ou ngrok (opcional)](#acesso-externo-com-cloudflare-tunnel-ou-ngrok-opcional)
 10. [Desenvolvimento fora do Docker](#desenvolvimento-fora-do-docker)
 11. [Segurança](#segurança)
 
@@ -267,9 +267,54 @@ não usa.
 
 ---
 
-## Acesso pelo celular com ngrok (opcional)
+## Acesso externo com Cloudflare Tunnel ou ngrok (opcional)
 
-Usado para expor o site por HTTPS, requisito para a geolocalização funcionar no celular.
+Usado para gerar um link público por HTTPS (necessário para acesso externo e geolocalização no celular), expondo **somente** o serviço `nginx` (porta 80/8080).
+
+### Inicialização rápida com 1 clique no Windows 10/11 (servidor local + link público)
+
+Para usar em um computador/servidor Windows sem digitar comandos no terminal (apenas com o **Docker Desktop** instalado):
+
+1. **Primeira vez (ou após atualizar o código):** dê duplo clique em **`Atualizar-VidEita.bat`** para compilar e subir toda a aplicação junto com o túnel da Cloudflare.
+2. **Uso diário (rápido):** dê duplo clique em **`Iniciar-VidEita.bat`** — ele abre o Docker Desktop se estiver fechado, sobe os containers sem recompilar à toa, gera o link público HTTPS (`*.trycloudflare.com` ou domínio próprio se configurado em `.env.cloudflare`), copia o link automaticamente para a área de transferência e salva em `link-publico.txt`.
+3. **Encerrar:** dê duplo clique em **`Parar-VidEita.bat`** (os dados do banco e imagens continuam salvos).
+4. **Atalhos na Área de Trabalho (opcional):** dê duplo clique em **`Criar-Atalhos-Windows.bat`**.
+
+### Opção 1: Cloudflare Tunnel (recomendado — sem conta e sem tela de aviso)
+
+Não precisa instalar o `cloudflared` na máquina: ele roda em container Docker.
+
+**Link público rápido (`*.trycloudflare.com`):**
+
+```bash
+node cloudflare.js
+```
+
+O comando sobe o projeto junto com o container `cloudflared` e exibe no terminal o link público HTTPS (`https://...trycloudflare.com`).
+
+Comandos úteis:
+
+```bash
+node cloudflare.js --url     # exibe o link público atual
+node cloudflare.js --stop    # encerra o túnel mantendo o resto rodando
+```
+
+Ou diretamente pelo Docker Compose:
+
+```bash
+docker compose --profile cloudflare up -d
+docker compose --profile cloudflare logs cloudflared
+```
+
+**Túnel fixo com domínio próprio (opcional):**
+
+1. No painel **Cloudflare Zero Trust → Networks → Tunnels**, crie um túnel apontando o Public Hostname para `http://nginx:80`.
+2. Copie `.env.cloudflare.example` para `.env.cloudflare` (ignorado pelo git) e cole o token em `CLOUDFLARE_TUNNEL_TOKEN`.
+3. Execute `node cloudflare.js` (ou `docker compose --profile cloudflare-named up -d`).
+
+> Se a sua rede bloquear UDP/QUIC, defina `CLOUDFLARE_PROTOCOL=http2` no `.env` ou `.env.cloudflare`.
+
+### Opção 2: Acesso pelo celular com ngrok
 
 1. Crie uma conta em https://dashboard.ngrok.com e copie seu *authtoken*.
 2. Suba o projeto e confirme que `http://localhost:8080` abre.

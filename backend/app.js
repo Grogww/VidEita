@@ -13,6 +13,9 @@ const { servirArquivo } = require('./src/services/uploadService');
 
 const app = express();
 
+// Confia no proxy reverso (Nginx + Cloudflare Tunnel) para headers X-Forwarded-*
+app.set('trust proxy', 1);
+
 // ─── Middlewares globais ───────────────────────────────────────────────────────
 app.use(cors({
   origin: process.env.CORS_ORIGIN || '*',

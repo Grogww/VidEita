@@ -118,6 +118,33 @@ services:
       mysql:
         condition: service_healthy
 
+  # Túnel público rápido via Cloudflare (gera URL HTTPS *.trycloudflare.com sem conta).
+  # Ative com: docker compose --profile cloudflare up -d  (ou: node cloudflare.js)
+  cloudflared:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel --no-autoupdate --url http://nginx:80
+    environment:
+      TUNNEL_TRANSPORT_PROTOCOL: ${CLOUDFLARE_PROTOCOL:-auto}
+    depends_on:
+      - nginx
+    profiles:
+      - cloudflare
+
+  # Túnel fixo da Cloudflare com domínio próprio (exige CLOUDFLARE_TUNNEL_TOKEN no .env ou .env.cloudflare).
+  # Ative com: docker compose --profile cloudflare-named up -d
+  cloudflared-named:
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${CLOUDFLARE_TUNNEL_TOKEN:-}
+      TUNNEL_TRANSPORT_PROTOCOL: ${CLOUDFLARE_PROTOCOL:-auto}
+    depends_on:
+      - nginx
+    profiles:
+      - cloudflare-named
+
 volumes:
   mysql_data:
   minio_data:

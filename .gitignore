@@ -9,6 +9,7 @@
 !.env.example
 !**/.env.example
 !.env.ngrok.example
+!.env.cloudflare.example
 !**/.env.docker.example
 
 # Arquivos de credenciais / chaves
@@ -23,9 +24,11 @@ service-account*.json
 secrets.*
 
 # ---------------------------------------------------------------
-# Ngrok (token e URL do túnel)
+# Túneis públicos (ngrok e Cloudflare)
 # ---------------------------------------------------------------
 .env.ngrok
+.env.cloudflare
+link-publico.txt
 ngrock
 ngrok.yml
 ngrok.log
